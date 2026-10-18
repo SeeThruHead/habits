@@ -9,7 +9,7 @@ priority: 1
 assignee: Shane Keulen
 parent: hab-my7h
 ---
-# Tracking: weekly snapshots, phone window, late-event recompute
+# Tracking: aggregates as a monoid, phone window
 
 Raw entries stay forever on the server (source of truth, a few thousand rows a year). Add a derived per-user, per-habit weekly summary (days done, cleared, streak at week end) as a rebuildable cache. Stats read summaries for closed weeks plus raw entries for the open week. The phone holds the latest summary plus raw entries for the open window (current week, backfill horizon, streak run) and its unsynced entries; older local entries are pruned because the server has them. Sync returns entries after the cursor, plus a fresh summary when the cursor is older than the phone window. A late entry for a past week is handled in its handler: LogHabit/UndoEntry explicitly recompute that week's summary in the same transaction (orchestrated, not a listener). The fold lives in tracking/model.ts and is shared by phone and server.
 
