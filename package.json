@@ -10,7 +10,8 @@
     "format:check": "oxfmt --check",
     "test": "bun --bun vitest run",
     "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
-    "attribution:message": "bun tools/attribution.ts"
+    "attribution:message": "bun tools/attribution.ts",
+    "dev": "DATA_DIR=./.data PORT=3000 bun --watch src/app/server.ts"
   },
   "dependencies": {
     "@effect/platform-browser": "4.0.5",
