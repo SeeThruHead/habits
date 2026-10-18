@@ -3,7 +3,7 @@ import { Predicate } from "effect"
 
 type Loc = { readonly start: { readonly line: number }; readonly end: { readonly line: number } }
 
-type Node = { readonly type: string; readonly loc: Loc; readonly parent?: Node }
+type Node = { readonly type: string; readonly loc: Loc; readonly parent?: Node | null }
 
 type Report = { readonly node: Node; readonly message: string }
 
@@ -71,7 +71,11 @@ const isClientFile = (path: string | undefined): boolean => {
 
 const isTestFile = (file: string): boolean => file.endsWith(".test.ts") || posix(file).includes("/test/")
 
-const isEntryPoint = (path: string | undefined): boolean => path === "app/server.ts"
+const isEntryPoint = (file: string): boolean => {
+  if (srcPath(file) === "app/server.ts") return true
+
+  return /\/tools\/[^/]+\.ts$/.test(posix(file))
+}
 
 const serverOnlyTargets: ReadonlyArray<RegExp> = [
   /\/handlers\.ts$/,
@@ -146,8 +150,8 @@ const freshValueTypes = new Set([
 const isFreshValue = (node: unknown): boolean => isNode(node) && freshValueTypes.has(node.type)
 
 const nestedInIf = (node: Node): boolean => {
-  const parent = node.parent
-  if (parent === undefined) return false
+  const parent: unknown = node.parent
+  if (!isNode(parent)) return false
   if (isFunction(parent)) return false
   if (parent.type === "IfStatement" && field(parent, "alternate") === node) return nestedInIf(parent)
   if (parent.type === "IfStatement") return true
@@ -290,9 +294,9 @@ const rules: Readonly<Record<string, Rule>> = {
       const parts = memberParts(node)
       if (parts.object === undefined || !runtimes.has(parts.object)) return
       if (parts.property === undefined || !parts.property.startsWith("run")) return
-      if (isEntryPoint(srcPath(context.filename))) return
+      if (isEntryPoint(context.filename)) return
 
-      context.report({ node, message: "Effect.run* and runMain belong only in src/app/server.ts" })
+      context.report({ node, message: "Effect.run* and runMain belong only in src/app/server.ts and tools/ scripts" })
     }
   })),
 

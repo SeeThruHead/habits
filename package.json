@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare": "effect-tsgo patch",
+    "prepare": "effect-tsgo patch && lefthook install",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "bun --bun vitest run",
-    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test"
+    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
+    "attribution:message": "bun tools/attribution.ts"
   },
   "dependencies": {
     "@effect/platform-browser": "4.0.5",
@@ -22,6 +23,7 @@
     "@effect/tsgo": "0.53.4",
     "@effect/vitest": "4.0.5",
     "@types/bun": "1.4.3",
+    "lefthook": "2.2.2",
     "oxfmt": "0.73.0",
     "oxlint": "1.88.0",
     "typescript": "7.0.2",

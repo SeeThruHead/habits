@@ -1,7 +1,7 @@
 ---
 id: hab-zj1l
 status: open
-deps: [hab-0zmr]
+deps: [hab-0zmr, hab-oo26]
 links: []
 created: 2026-10-18T18:49:26Z
 type: feature
