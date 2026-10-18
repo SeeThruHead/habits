@@ -1,9 +1,9 @@
-import { Schema } from "effect";
-import { HabitNotFound } from "../../domains/catalogue/model.ts";
-import { Entry, EntryNotFound, FutureDay } from "../../domains/tracking/model.ts";
-import * as Action from "../../framework/Action.ts";
-import { Day } from "../../kernel/Day.ts";
-import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts";
+import { Schema } from "effect"
+import { HabitNotFound } from "../../domains/catalogue/model.ts"
+import { Entry, EntryNotFound, FutureDay } from "../../domains/tracking/model.ts"
+import * as Action from "../../framework/Action.ts"
+import { Day } from "../../kernel/Day.ts"
+import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
 
 export const LogHabit = Action.command("LogHabit", {
   description:
@@ -13,11 +13,11 @@ export const LogHabit = Action.command("LogHabit", {
     habitId: HabitId,
     forDay: Day,
     occurredAt: Schema.DateTimeUtcFromString,
-    deviceId: DeviceId,
+    deviceId: DeviceId
   },
   success: Entry,
-  error: Schema.Union([HabitNotFound, FutureDay]),
-});
+  error: Schema.Union([HabitNotFound, FutureDay])
+})
 
 export const UndoEntry = Action.command("UndoEntry", {
   description: "Undo an earlier entry by recording a retraction that points at it.",
@@ -25,8 +25,8 @@ export const UndoEntry = Action.command("UndoEntry", {
     entryId: EntryId,
     retracts: EntryId,
     occurredAt: Schema.DateTimeUtcFromString,
-    deviceId: DeviceId,
+    deviceId: DeviceId
   },
   success: Entry,
-  error: EntryNotFound,
-});
+  error: EntryNotFound
+})

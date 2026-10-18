@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "jsPlugins": ["./lint/house-rules.ts"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "ignorePatterns": ["lint/fixtures/**"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-definitions": ["error", "type"],
+    "typescript/no-non-null-assertion": "error",
+    "import/no-cycle": "error",
+    "house/no-loops": "error",
+    "house/no-let": "error",
+    "house/no-mutation": "error",
+    "house/no-comments": "error",
+    "house/no-nested-if": "error",
+    "house/no-multiline-logical": "error",
+    "house/no-casts": "error",
+    "house/deterministic": "error",
+    "house/run-at-entry-only": "error",
+    "house/no-gen-wrapper": "error",
+    "house/boundaries": "error",
+    "no-underscore-dangle": [
+      "error",
+      {
+        "allow": ["_tag"]
+      }
+    ]
+  }
+}

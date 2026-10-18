@@ -1,8 +1,8 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.ts", "test/**/*.test.ts"],
-    sequence: { concurrent: false },
-  },
-});
+    include: ["src/**/*.test.ts", "test/**/*.test.ts", "lint/**/*.test.ts"],
+    sequence: { concurrent: false }
+  }
+})

@@ -1,9 +1,9 @@
-import { Effect } from "effect";
-import { SqlClient } from "effect/sql";
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
 
 export const migrations = {
   "2026101810_identity_users": Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    const sql = yield* SqlClient.SqlClient
 
     yield* sql`
       CREATE TABLE identity_users (
@@ -14,7 +14,7 @@ export const migrations = {
         day_cutoff_hour INTEGER NOT NULL,
         created_at TEXT NOT NULL
       )
-    `;
+    `
     yield* sql`
       CREATE TABLE identity_api_tokens (
         id TEXT PRIMARY KEY,
@@ -24,7 +24,7 @@ export const migrations = {
         created_at TEXT NOT NULL,
         revoked_at TEXT
       )
-    `;
+    `
     yield* sql`
       CREATE TABLE identity_sessions (
         id TEXT PRIMARY KEY,
@@ -33,6 +33,6 @@ export const migrations = {
         created_at TEXT NOT NULL,
         expires_at TEXT NOT NULL
       )
-    `;
-  }),
-};
+    `
+  })
+}

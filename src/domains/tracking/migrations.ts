@@ -1,9 +1,9 @@
-import { Effect } from "effect";
-import { SqlClient } from "effect/sql";
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
 
 export const migrations = {
   "2026101830_tracking_entries": Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    const sql = yield* SqlClient.SqlClient
 
     yield* sql`
       CREATE TABLE tracking_entries (
@@ -18,7 +18,7 @@ export const migrations = {
         retracts TEXT,
         schema_version INTEGER NOT NULL
       )
-    `;
-    yield* sql`CREATE INDEX tracking_entries_user_habit ON tracking_entries (user_id, habit_id, for_day)`;
-  }),
-};
+    `
+    yield* sql`CREATE INDEX tracking_entries_user_habit ON tracking_entries (user_id, habit_id, for_day)`
+  })
+}

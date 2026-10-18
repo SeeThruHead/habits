@@ -38,5 +38,6 @@
       }
     ]
   },
-  "include": ["src", "test", "scripts", "*.ts"]
+  "include": ["src", "test", "lint", "*.ts"],
+  "exclude": ["lint/fixtures"]
 }

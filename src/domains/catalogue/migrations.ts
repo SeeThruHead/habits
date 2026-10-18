@@ -1,9 +1,9 @@
-import { Effect } from "effect";
-import { SqlClient } from "effect/sql";
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
 
 export const migrations = {
   "2026101820_catalogue_categories_habits": Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
+    const sql = yield* SqlClient.SqlClient
 
     yield* sql`
       CREATE TABLE catalogue_categories (
@@ -14,7 +14,7 @@ export const migrations = {
         created_at TEXT NOT NULL,
         archived_at TEXT
       )
-    `;
+    `
     yield* sql`
       CREATE TABLE catalogue_habits (
         id TEXT PRIMARY KEY,
@@ -26,7 +26,7 @@ export const migrations = {
         created_at TEXT NOT NULL,
         archived_at TEXT
       )
-    `;
+    `
     yield* sql`
       CREATE TABLE catalogue_audit (
         id TEXT PRIMARY KEY,
@@ -35,7 +35,7 @@ export const migrations = {
         change TEXT NOT NULL,
         recorded_at TEXT NOT NULL
       )
-    `;
-    yield* sql`CREATE INDEX catalogue_habits_user ON catalogue_habits (user_id)`;
-  }),
-};
+    `
+    yield* sql`CREATE INDEX catalogue_habits_user ON catalogue_habits (user_id)`
+  })
+}
