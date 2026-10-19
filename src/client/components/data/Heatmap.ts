@@ -1,6 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { average, chunk, isWeekly, lastDays, visibleDays } from "../../lib/series.ts"
+import { chunk, lastDays } from "../../../kernel/Series.ts"
+import { weeklyScores } from "../../lib/progress.ts"
+import { isWeekly, visibleDays } from "../../lib/series.ts"
 import { sx, sxv } from "../../theme/sx.ts"
 import type { Look } from "../../theme/themes.ts"
 import { colors } from "../../theme/tokens.stylex.ts"
@@ -49,7 +51,7 @@ const styles = stylex.create({
 export type HeatmapLaneProps = {
   readonly look: Look
   readonly hue: string
-  readonly values: ReadonlyArray<number>
+  readonly values: ReadonlyArray<number | null>
   readonly weeks: number
   readonly elapsedInWeek: number
   readonly big?: boolean
@@ -76,16 +78,16 @@ const markFor = (look: Look) => {
 
 const futureFor = (look: Look) => (look === "soft" ? styles.futureDot : styles.future)
 
-const cell = <M>(h: HtmlBuilder<M>, lane: HeatmapLaneProps, value: number | undefined): Html =>
+const cell = <M>(h: HtmlBuilder<M>, lane: HeatmapLaneProps, value: number | null | undefined): Html =>
   h.div(sx(h, styles.cell, lane.look === "crisp" && styles.crispCell), [
-    value === undefined
+    value === undefined || value === null
       ? h.div(sxv(h, cellVars(lane, 0), markFor(lane.look), futureFor(lane.look)), [])
       : h.div(sxv(h, cellVars(lane, value), markFor(lane.look)), [])
   ])
 
-const groupsFor = (lane: HeatmapLaneProps): ReadonlyArray<ReadonlyArray<number | undefined>> => {
+const groupsFor = (lane: HeatmapLaneProps): ReadonlyArray<ReadonlyArray<number | null | undefined>> => {
   const recent = lastDays(lane.values, visibleDays(lane.weeks, lane.elapsedInWeek))
-  if (lane.weekly ?? isWeekly(lane.weeks)) return [chunk(recent, 7).map(average)]
+  if (lane.weekly ?? isWeekly(lane.weeks)) return [weeklyScores(recent)]
 
   return chunk([...recent, ...Array.from({ length: 7 - lane.elapsedInWeek }, () => undefined)], 7)
 }

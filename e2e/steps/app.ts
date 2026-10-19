@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test"
 import type { Page } from "@playwright/test"
+import { DateTime } from "effect"
 import { createBdd } from "playwright-bdd"
+import { DayCutoffHour, addDays, dayOf } from "../../src/kernel/Day.ts"
 import { test } from "../support/fixtures.ts"
 import type { User } from "../support/fixtures.ts"
 
@@ -158,4 +160,22 @@ When("I open my progress", async ({ page }) => {
 
 Then("my score is {string}", async ({ page }, score: string) => {
   await expect(page.getByText(score, { exact: true }).first()).toBeVisible()
+})
+
+const todayInToronto = () =>
+  dayOf(DateTime.nowUnsafe(), {
+    timeZone: DateTime.zoneMakeNamedUnsafe("America/Toronto"),
+    cutoffHour: DayCutoffHour.make(2)
+  })
+
+When("I say {string} has been tracked since {int} days ago", async ({ page }, habit: string, days: number) => {
+  await openHabit(page, habit)
+  await page.getByLabel("Tracked since").fill(addDays(todayInToronto(), -days))
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("button", { name: "Save" })).toBeHidden()
+  await go(page, "Today")
+})
+
+Then("{string} does not show {string}", async ({ page }, habit: string, text: string) => {
+  await expect(row(page, habit)).not.toContainText(text)
 })

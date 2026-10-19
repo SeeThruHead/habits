@@ -1,8 +1,11 @@
 import type { Slot } from "../../../domains/catalogue/Habit.ts"
 import type { Hue } from "../../../domains/catalogue/Hue.ts"
 import type { CategoryId, HabitId } from "../../../kernel/Ids.ts"
+import { beforeLast, lastDays } from "../../../kernel/Series.ts"
+import * as Progress from "../../lib/progress.ts"
+import type { DayScore } from "../../lib/progress.ts"
 import type { Weeks } from "../../lib/range.ts"
-import { beforeLast, columnAverage, lastDays, percent, visibleDays } from "../../lib/series.ts"
+import { visibleDays } from "../../lib/series.ts"
 import type { Look } from "../../theme/themes.ts"
 
 export type DashHabit = {
@@ -13,12 +16,13 @@ export type DashHabit = {
   readonly slot: Slot
   readonly kind: "do" | "avoid"
   readonly weight: number
-  readonly values: ReadonlyArray<number>
+  readonly values: ReadonlyArray<DayScore>
   readonly slips: ReadonlyArray<number>
   readonly streak: number
   readonly perWeek: number
   readonly doneThisWeek: number
-  readonly doneToday: boolean
+  readonly done: boolean
+  readonly due: boolean
 }
 
 export type DashCategory = { readonly id: CategoryId; readonly name: string; readonly hue: Hue }
@@ -30,7 +34,6 @@ export type Data = {
   readonly stepGoal: number
   readonly weekLabels: ReadonlyArray<string>
   readonly elapsedInWeek: number
-  readonly activeDays: number
   readonly dateLabel: string
 }
 
@@ -45,34 +48,44 @@ export const slotLabels: { readonly [slot in Slot]: string } = {
 
 export const days = (view: View) => visibleDays(view.weeks, view.data.elapsedInWeek)
 
-export const scoredDays = (view: View) => Math.min(days(view), view.data.activeDays)
-
-export const hasPrevious = (view: View) => view.data.activeDays >= days(view) * 2
-
 export const settledFor = 14
 
-export const scoreOf = (values: ReadonlyArray<number>, count: number) => percent(lastDays(values, count))
+export const scoreOf = (values: ReadonlyArray<DayScore>, count: number): number | null =>
+  Progress.windowScore(values, count)
 
-export const previousScore = (values: ReadonlyArray<number>, count: number) =>
-  percent(lastDays(beforeLast(values, count), count))
+export const previousScore = (values: ReadonlyArray<DayScore>, count: number): number | null =>
+  Progress.previousWindowScore(values, count)
+
+export const trackedIn = (values: ReadonlyArray<DayScore>, count: number): number =>
+  Progress.trackedDays(lastDays(values, count))
+
+export const hasPrevious = (values: ReadonlyArray<DayScore>, count: number): boolean =>
+  trackedIn(beforeLast(values, count), count) === count
 
 export const doHabits = (data: Data) => data.habits.filter((habit) => habit.kind === "do")
 
 const weightedValues = (habits: ReadonlyArray<DashHabit>) =>
-  columnAverage(habits.flatMap((habit) => Array.from({ length: habit.weight }, () => habit.values)))
+  Progress.combined(habits.map((habit) => ({ weight: habit.weight, values: habit.values })))
 
 export const overall = (data: Data) => weightedValues(doHabits(data))
 
 export const categoryValues = (data: Data, id: CategoryId) =>
   weightedValues(doHabits(data).filter((habit) => habit.category === id))
 
-export const slotProgress = (data: Data, slot: Slot) => {
-  const habits = doHabits(data).filter((habit) => habit.slot === slot)
+export const slotValues = (data: Data, slot: Slot) =>
+  weightedValues(
+    doHabits(data)
+      .filter((habit) => habit.slot === slot)
+      .map((habit) => ({ ...habit, weight: 1 }))
+  )
 
-  return { done: habits.filter((habit) => habit.doneToday).length, due: habits.length }
+export const slotProgress = (data: Data, slot: Slot) => {
+  const due = data.habits.filter((habit) => habit.slot === slot && habit.due)
+
+  return { done: due.filter((habit) => habit.done).length, due: due.length }
 }
 
-export const laneOf = (view: View, hue: string, values: ReadonlyArray<number>) => ({
+export const laneOf = (view: View, hue: string, values: ReadonlyArray<DayScore>) => ({
   look: view.look,
   hue,
   values,
@@ -81,3 +94,10 @@ export const laneOf = (view: View, hue: string, values: ReadonlyArray<number>) =
 })
 
 export const signed = (value: number) => `${value >= 0 ? "+" : ""}${value}`
+
+export const percentText = Progress.scoreText
+
+export const weeklyTrend = (values: ReadonlyArray<DayScore>, elapsedInWeek: number): ReadonlyArray<number> =>
+  Progress.weeklyScores(lastDays(values, visibleDays(26, elapsedInWeek))).flatMap((week) =>
+    week === null ? [] : [week]
+  )

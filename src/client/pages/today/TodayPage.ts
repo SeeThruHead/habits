@@ -28,6 +28,8 @@ export type Row = {
   readonly unit: string
   readonly note: string
   readonly resting: boolean
+  readonly done: boolean
+  readonly due: boolean
 }
 
 export type Props = {
@@ -38,8 +40,6 @@ export type Props = {
   readonly rows: ReadonlyArray<Row>
 }
 
-const isFinished = (row: Row): boolean => row.kind !== "avoid" && row.value >= row.target
-
 const slotTitles: ReadonlyArray<readonly [Slot, string]> = [
   ["morning", "Morning"],
   ["afternoon", "Afternoon"],
@@ -48,9 +48,9 @@ const slotTitles: ReadonlyArray<readonly [Slot, string]> = [
 ]
 
 const dayProgress = (model: Props): DayHeaderProps => {
-  const due = model.rows.filter((row) => row.kind !== "avoid" && !row.resting)
+  const due = model.rows.filter((row) => row.due)
 
-  return { weekday: model.weekday, date: model.date, done: due.filter(isFinished).length, due: due.length }
+  return { weekday: model.weekday, date: model.date, done: due.filter((row) => row.done).length, due: due.length }
 }
 
 const valueText = (row: Row): string => {
@@ -65,7 +65,7 @@ const share = (row: Row) => (row.target === 0 ? 0 : row.value / row.target)
 
 const mark = (h: HtmlBuilder<Message>, look: Look, row: Row): Html => {
   if (row.kind === "avoid") return SlipMark(h, { look, slips: row.value })
-  if (row.kind === "check" || isFinished(row)) return CheckMark(h, { look, done: isFinished(row) })
+  if (row.kind === "check" || row.done) return CheckMark(h, { look, done: row.done })
   if (row.kind === "count") return ProgressMark(h, { look, share: share(row), count: String(row.value) })
 
   return ProgressMark(h, { look, share: share(row) })
@@ -73,7 +73,7 @@ const mark = (h: HtmlBuilder<Message>, look: Look, row: Row): Html => {
 
 const habitRow = (h: HtmlBuilder<Message>, model: Props, row: Row, first: boolean): Html => {
   const value = valueText(row)
-  const done = isFinished(row)
+  const done = row.done
 
   return TapRow(h, {
     id: row.id,

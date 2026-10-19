@@ -10,11 +10,13 @@ import { Card } from "../../components/layout/Card.ts"
 import { PageHeader } from "../../components/layout/PageHeader.ts"
 import { Screen } from "../../components/layout/Screen.ts"
 import { weekOptions } from "../../lib/range.ts"
-import { weighted } from "../../lib/derive.ts"
+import * as Progress from "../../lib/progress.ts"
+import type { DayScore } from "../../lib/progress.ts"
+import { beforeLast, lastDays } from "../../../kernel/Series.ts"
 import type { CategoryId, HabitId } from "../../../kernel/Ids.ts"
 import { Message } from "./update.ts"
 import type { Model } from "./update.ts"
-import { beforeLast, isWeekly, lastDays, percent, visibleDays } from "../../lib/series.ts"
+import { isWeekly, visibleDays } from "../../lib/series.ts"
 import { hueVar } from "../../theme/themes.ts"
 import type { Hue, Look } from "../../theme/themes.ts"
 import { colors } from "../../theme/tokens.stylex.ts"
@@ -23,7 +25,7 @@ export type HabitLane = {
   readonly id: HabitId
   readonly name: string
   readonly weight: number
-  readonly values: ReadonlyArray<number>
+  readonly values: ReadonlyArray<DayScore>
 }
 
 export type CategoryLane = {
@@ -38,20 +40,20 @@ export type Props = {
   readonly look: Look
   readonly weekLabels: ReadonlyArray<string>
   readonly elapsedInWeek: number
-  readonly activeDays: number
   readonly categories: ReadonlyArray<CategoryLane>
 }
 
-const categoryValues = (category: CategoryLane) => weighted(category.habits)
+const categoryValues = (category: CategoryLane) => Progress.combined(category.habits)
 
 const overallValues = (categories: ReadonlyArray<CategoryLane>) =>
-  weighted(categories.flatMap((category) => category.habits))
+  Progress.combined(categories.flatMap((category) => category.habits))
 
-const daysShown = (model: Props) => Math.min(visibleDays(model.ui.weeks, model.elapsedInWeek), model.activeDays)
+const daysShown = (model: Props) => visibleDays(model.ui.weeks, model.elapsedInWeek)
 
-const scoreOf = (values: ReadonlyArray<number>, days: number) => String(percent(lastDays(values, days)))
+const scoreOf = (values: ReadonlyArray<DayScore>, days: number) =>
+  Progress.scoreText(Progress.windowScore(values, days))
 
-const laneOf = (model: Props, hue: string, values: ReadonlyArray<number>, big = false): HeatmapLaneProps => ({
+const laneOf = (model: Props, hue: string, values: ReadonlyArray<DayScore>, big = false): HeatmapLaneProps => ({
   look: model.look,
   hue,
   values,
@@ -60,14 +62,16 @@ const laneOf = (model: Props, hue: string, values: ReadonlyArray<number>, big = 
   big
 })
 
-const caption = (model: Props, values: ReadonlyArray<number>): string => {
-  const days = daysShown(model)
+const dayCount = (days: number) => `${days} ${days === 1 ? "day" : "days"}`
+
+const caption = (model: Props, values: ReadonlyArray<DayScore>): string => {
+  const window = daysShown(model)
   const weekly = isWeekly(model.ui.weeks) ? ". Each dot is a week." : ""
-  const window = visibleDays(model.ui.weeks, model.elapsedInWeek)
-  if (model.activeDays < window)
-    return `since you started, ${model.activeDays} ${model.activeDays === 1 ? "day" : "days"}${weekly}`
-  if (model.activeDays < window * 2) return `over the last ${model.ui.weeks} weeks${weekly}`
-  const delta = percent(lastDays(values, days)) - percent(lastDays(beforeLast(values, days), days))
+  const tracked = Progress.trackedDays(lastDays(values, window))
+  const before = Progress.trackedDays(lastDays(beforeLast(values, window), window))
+  if (tracked < window) return `since tracking began, ${dayCount(tracked)}${weekly}`
+  if (before < window) return `over the last ${model.ui.weeks} weeks${weekly}`
+  const delta = (Progress.windowScore(values, window) ?? 0) - (Progress.previousWindowScore(values, window) ?? 0)
 
   return `${delta >= 0 ? "+" : ""}${delta} vs the ${model.ui.weeks} weeks before${weekly}`
 }

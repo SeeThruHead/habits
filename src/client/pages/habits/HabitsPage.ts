@@ -31,7 +31,7 @@ export type Props = {
   readonly look: Look
   readonly categories: ReadonlyArray<Category>
   readonly habits: ReadonlyArray<Habit>
-  readonly rates: ReadonlyMap<string, number>
+  readonly rates: ReadonlyMap<string, number | null>
 }
 
 const editor = (h: HtmlBuilder<Message>, props: Props, draft: Draft): Html =>
@@ -130,10 +130,13 @@ const categoryName = (props: Props, habit: Habit) =>
   props.categories.find((category) => category.id === habit.categoryId)?.name ?? ""
 
 const rateCell = (h: HtmlBuilder<Message>, props: Props, habit: Habit): Html => {
-  const rate = props.rates.get(habit.id) ?? 0
+  const rate = props.rates.get(habit.id) ?? null
 
   return Item(h, {
-    children: [Meter(h, { hue: hueVar(habit.hue), share: rate }), Value(h, { text: `${Math.round(rate * 100)}%` })]
+    children: [
+      Meter(h, { hue: hueVar(habit.hue), share: (rate ?? 0) / 100 }),
+      Value(h, { text: rate === null ? "–" : `${rate}%` })
+    ]
   })
 }
 

@@ -2,7 +2,7 @@ import type { Html, HtmlBuilder } from "foldkit/html"
 import { Detail, Dot, Item, ItemBlock, Label, List, Value } from "../../../components/data/Item.ts"
 import { TileHeader } from "../../../components/dashboard/Tile.ts"
 import { hueVar } from "../../../theme/themes.ts"
-import { doHabits, previousScore, scoreOf, settledFor, signed } from "../data.ts"
+import { doHabits, previousScore, scoreOf, settledFor, signed, trackedIn } from "../data.ts"
 import type { DashHabit, View } from "../data.ts"
 
 const adviceFor = (habit: DashHabit, recent: number): string => {
@@ -12,19 +12,23 @@ const adviceFor = (habit: DashHabit, recent: number): string => {
   return "Slipping lately. Move it to a different time of day?"
 }
 
+const assess = (habit: DashHabit) => {
+  const recent = scoreOf(habit.values, 28) ?? 0
+  const before = previousScore(habit.values, 28)
+
+  return { habit, recent, delta: before === null ? 0 : recent - before }
+}
+
 export const AttentionTile = <M>(h: HtmlBuilder<M>, view: View): ReadonlyArray<Html> => {
-  if (view.data.activeDays < settledFor)
+  const settled = doHabits(view.data).filter((habit) => trackedIn(habit.values, settledFor) === settledFor)
+  if (settled.length === 0)
     return [
       TileHeader(h, { title: "Needs attention", note: "last 4 weeks" }),
       Detail(h, { text: "Suggestions start after two weeks of tracking." })
     ]
 
-  const slipping = doHabits(view.data)
-    .map((habit) => {
-      const recent = scoreOf(habit.values, 28)
-
-      return { habit, recent, delta: recent - previousScore(habit.values, 28) }
-    })
+  const slipping = settled
+    .map(assess)
     .filter(({ recent, delta }) => recent < 35 || delta <= -10)
     .toSorted((a, b) => a.delta - b.delta)
     .slice(0, 4)

@@ -8,7 +8,7 @@ import { applyPatch } from "../../domains/identity/Preferences.ts"
 import type { PreferencesPatch } from "../../domains/identity/Preferences.ts"
 import type { HabitId } from "../../kernel/Ids.ts"
 import type { ApiClient, AuthClient } from "../api/ApiClient.ts"
-import { countOn, indexCounts, withCount } from "../lib/derive.ts"
+import { adjust, countOn } from "../../domains/tracking/DayCount.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
 import * as Habits from "../pages/habits/update.ts"
@@ -48,14 +48,14 @@ const limitOf = (session: Ready, habitId: HabitId): number => {
 
 const tapped = (session: Ready, habitId: HabitId, undo: boolean): Step => {
   const today = session.data.counts.today
-  const current = countOn(indexCounts(session.data.counts.counts), habitId, today)
+  const current = countOn(session.data.counts.counts, habitId, today)
   if (undo && current === 0) return { session }
   if (!undo && current >= limitOf(session, habitId)) return { session }
 
   return {
     session: withData(session, (data) => ({
       ...data,
-      counts: { ...data.counts, counts: withCount(data.counts.counts, habitId, today, undo ? -1 : 1) }
+      counts: { ...data.counts, counts: adjust(data.counts.counts, habitId, today, undo ? -1 : 1) }
     })),
     commands: [Commands.Tap({ habitId, forDay: today, undo })]
   }

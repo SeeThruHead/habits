@@ -2,26 +2,10 @@ import type { Category } from "../../domains/catalogue/Category.ts"
 import type { Habit } from "../../domains/catalogue/Habit.ts"
 import type { Preferences } from "../../domains/identity/Preferences.ts"
 import type { Counts } from "../../features/log/contract.ts"
-import type { Day } from "../../kernel/Day.ts"
-import {
-  activeDays,
-  activeDoHabits,
-  countOn,
-  daysOf,
-  doneThisWeek,
-  elapsedInWeek,
-  indexCounts,
-  isDone,
-  isResting,
-  longDate,
-  slipsOf,
-  streakOf,
-  valuesOf,
-  weekLabels,
-  weekdayOf
-} from "../lib/derive.ts"
-import type { CountIndex } from "../lib/derive.ts"
-import { lastDays, percent } from "../lib/series.ts"
+import { lastDays } from "../../kernel/Series.ts"
+import { activeDoHabits, longDate, weekLabels, weekdayOf } from "../lib/derive.ts"
+import * as Progress from "../lib/progress.ts"
+import type { HabitProgress } from "../lib/progress.ts"
 import type { Data as DashData } from "../pages/dashboard/data.ts"
 import type { CategoryLane } from "../pages/progress/ProgressPage.ts"
 import type { Row, RowKind } from "../pages/today/TodayPage.ts"
@@ -43,33 +27,50 @@ const rowKind = (habit: Habit): RowKind => {
   return "check"
 }
 
-const noteFor = (habit: Habit, index: CountIndex, today: Day): string => {
-  if (habit.kind === "avoid") return countOn(index, habit.id, today) === 0 ? "Tap if you slipped" : ""
-  if (isResting(habit, index, today))
-    return `Rest day · ${doneThisWeek(habit, index, today)} of ${habit.perWeek} this week`
-  if (habit.perWeek < 7) return `${doneThisWeek(habit, index, today)} of ${habit.perWeek} this week`
-  if (habit.measure === "health") return "From Apple Health"
-  const streak = streakOf(habit, index, today)
+const days = (count: number) => (count === 1 ? "1 day" : `${count} days`)
 
-  return habit.streak && streak > 1 ? `${streak} days in a row` : ""
+const avoidNote = (habit: Habit, progress: HabitProgress): string => {
+  if (progress.count > 0) return ""
+
+  return habit.streak ? `${days(progress.streak)} clean` : "Tap if you slipped"
+}
+
+const noteFor = (habit: Habit, progress: HabitProgress): string => {
+  if (habit.kind === "avoid") return avoidNote(habit, progress)
+  if (progress.resting) return `Rest day · ${progress.doneThisWeek} of ${habit.perWeek} this week`
+  if (habit.perWeek < 7) return `${progress.doneThisWeek} of ${habit.perWeek} this week`
+  if (habit.measure === "health") return "From Apple Health"
+
+  return habit.streak && progress.streak > 1 ? `${progress.streak} days in a row` : ""
+}
+
+const progressOf = (data: Data) => {
+  const history = Progress.historyOf(data.counts)
+
+  return (habit: Habit): HabitProgress => Progress.of(habit, history)
 }
 
 export const todayRows = (data: Data): ReadonlyArray<Row> => {
-  const index = indexCounts(data.counts.counts)
-  const today = data.counts.today
+  const progress = progressOf(data)
 
-  return active(data).map((habit) => ({
-    id: habit.id,
-    name: habit.name,
-    hue: habit.hue,
-    kind: rowKind(habit),
-    slot: habit.slot,
-    value: countOn(index, habit.id, today),
-    target: habit.kind === "avoid" ? 0 : habit.target,
-    unit: habit.unit,
-    note: noteFor(habit, index, today),
-    resting: isResting(habit, index, today)
-  }))
+  return active(data).map((habit) => {
+    const today = progress(habit)
+
+    return {
+      id: habit.id,
+      name: habit.name,
+      hue: habit.hue,
+      kind: rowKind(habit),
+      slot: habit.slot,
+      value: today.count,
+      target: habit.kind === "avoid" ? 0 : habit.target,
+      unit: habit.unit,
+      note: noteFor(habit, today),
+      resting: today.resting,
+      done: today.done,
+      due: today.due
+    }
+  })
 }
 
 export const todayHeader = (data: Data) => ({
@@ -78,8 +79,7 @@ export const todayHeader = (data: Data) => ({
 })
 
 export const progressLanes = (data: Data): ReadonlyArray<CategoryLane> => {
-  const index = indexCounts(data.counts.counts)
-  const days = daysOf(data.counts)
+  const progress = progressOf(data)
   const habits = activeDoHabits(data.habits)
 
   return data.categories.flatMap((category) => {
@@ -96,7 +96,7 @@ export const progressLanes = (data: Data): ReadonlyArray<CategoryLane> => {
               id: habit.id,
               name: habit.name,
               weight: habit.weight,
-              values: valuesOf(habit, index, days)
+              values: progress(habit).values
             }))
           }
         ]
@@ -105,47 +105,48 @@ export const progressLanes = (data: Data): ReadonlyArray<CategoryLane> => {
 
 export const calendar = (data: Data) => ({
   weekLabels: weekLabels(data.counts.today, 26),
-  elapsedInWeek: elapsedInWeek(data.counts.today),
-  activeDays: activeDays(data.counts)
+  elapsedInWeek: Progress.elapsedInWeek(data.counts.today)
 })
 
-export const recentRates = (data: Data): ReadonlyMap<string, number> => {
-  const index = indexCounts(data.counts.counts)
-  const days = daysOf(data.counts)
+export const recentRates = (data: Data): ReadonlyMap<string, number | null> => {
+  const progress = progressOf(data)
 
-  return new Map(data.habits.map((habit) => [habit.id, percent(lastDays(valuesOf(habit, index, days), 28)) / 100]))
+  return new Map(data.habits.map((habit) => [habit.id, Progress.windowScore(progress(habit).values, 28)]))
 }
 
 const stepGoal = (habits: ReadonlyArray<Habit>) => habits.find((habit) => habit.measure === "health")?.target ?? 10000
 
 export const dashboardData = (data: Data): DashData => {
-  const index = indexCounts(data.counts.counts)
-  const days = daysOf(data.counts)
+  const progress = progressOf(data)
   const today = data.counts.today
   const habits = active(data)
   const steps = habits.find((habit) => habit.measure === "health" && habit.kind === "do")
 
   return {
-    habits: habits.map((habit) => ({
-      id: habit.id,
-      name: habit.name,
-      category: habit.categoryId,
-      hue: habit.hue,
-      slot: habit.slot,
-      kind: habit.kind,
-      weight: habit.weight,
-      values: valuesOf(habit, index, days),
-      slips: slipsOf(habit, index, days),
-      streak: streakOf(habit, index, today),
-      perWeek: habit.perWeek,
-      doneThisWeek: doneThisWeek(habit, index, today),
-      doneToday: isDone(habit, countOn(index, habit.id, today))
-    })),
+    habits: habits.map((habit) => {
+      const summary = progress(habit)
+
+      return {
+        id: habit.id,
+        name: habit.name,
+        category: habit.categoryId,
+        hue: habit.hue,
+        slot: habit.slot,
+        kind: habit.kind,
+        weight: habit.weight,
+        values: summary.values,
+        slips: summary.slips,
+        streak: summary.streak,
+        perWeek: habit.perWeek,
+        doneThisWeek: summary.doneThisWeek,
+        done: summary.done,
+        due: summary.due
+      }
+    }),
     categories: data.categories.map((category) => ({ id: category.id, name: category.name, hue: category.hue })),
-    steps: steps === undefined ? [] : slipsOf(steps, index, days),
+    steps: steps === undefined ? [] : lastDays(progress(steps).slips, 183),
     stepGoal: stepGoal(habits),
     ...calendar(data),
-    activeDays: activeDays(data.counts),
     dateLabel: `${weekdayOf(today)}, ${longDate(today)}`
   }
 }

@@ -38,10 +38,34 @@ describe("today rows", () => {
     assert.strictEqual(row(rows, "No sugar").target, 0)
   })
 
+  it("an avoided habit that keeps a streak shows how many days it has been clean", () => {
+    const sugar = habit("No sugar")
+    const keeping: Data = {
+      ...data,
+      habits: data.habits.map((candidate) =>
+        candidate.id === sugar.id
+          ? { ...candidate, streak: true, trackedSince: addDays(data.counts.today, -8) }
+          : candidate
+      ),
+      counts: { ...data.counts, counts: data.counts.counts.filter((count) => count.habitId !== sugar.id) }
+    }
+    const fresh: Data = {
+      ...keeping,
+      habits: keeping.habits.map((candidate) =>
+        candidate.id === sugar.id ? { ...candidate, trackedSince: data.counts.today } : candidate
+      )
+    }
+
+    assert.strictEqual(row(todayRows(keeping), "No sugar").note, "9 days clean")
+    assert.strictEqual(row(todayRows(fresh), "No sugar").note, "1 day clean")
+  })
+
   it("shows each kind of habit with today's count and the right note", () => {
     const rows = todayRows(data)
 
-    assert.deepInclude(row(rows, "Water"), { kind: "count", value: 3, target: 8, unit: "cups" })
+    assert.deepInclude(row(rows, "Water"), { kind: "count", value: 3, target: 8, unit: "cups", done: false, due: true })
+    assert.deepInclude(row(rows, "Meditate"), { done: true, due: true })
+    assert.deepInclude(row(rows, "No sugar"), { done: false, due: false })
     assert.deepInclude(row(rows, "10,000 steps"), { kind: "measured", value: 6240, note: "From Apple Health" })
     assert.include(row(rows, "Laundry").note, "of 1 this week")
     assert.strictEqual(row(rows, "Stretch").note, "")
@@ -123,18 +147,25 @@ describe("progress and dashboard", () => {
     assert.strictEqual(labels.elapsedInWeek, 1)
   })
 
-  it("rates are the share of the last four weeks a habit was done", () => {
-    const rates = recentRates(data)
+  it("rates are the percentage of the last four weeks a habit was done, and none before it is tracked", () => {
+    const vitamins = habit("Vitamins")
+    const later: Data = {
+      ...data,
+      habits: data.habits.map((candidate) =>
+        candidate.id === vitamins.id ? { ...candidate, trackedSince: addDays(data.counts.today, 1) } : candidate
+      )
+    }
 
-    assert.isAtLeast(rates.get(habit("Vitamins").id) ?? -1, 0)
-    assert.isAtMost(rates.get(habit("Vitamins").id) ?? 2, 1)
+    assert.isAtLeast(recentRates(data).get(vitamins.id) ?? -1, 0)
+    assert.isAtMost(recentRates(data).get(vitamins.id) ?? 101, 100)
+    assert.isNull(recentRates(later).get(vitamins.id))
   })
 
   it("dashboard data carries today's state, steps from Apple Health and their goal", () => {
     const dash = dashboardData(data)
     const meditate = required(dash.habits.find((candidate) => candidate.name === "Meditate"))
 
-    assert.isTrue(meditate.doneToday)
+    assert.isTrue(meditate.done)
     assert.strictEqual(dash.steps.at(-1), 6240)
     assert.strictEqual(dash.stepGoal, 10000)
     assert.strictEqual(dash.dateLabel, "Sunday, October 18")

@@ -7,7 +7,7 @@ import { CheckItem } from "../../../components/habits/CheckItem.ts"
 import { Stack } from "../../../components/layout/Stack.ts"
 import { hueVar } from "../../../theme/themes.ts"
 import { Slot } from "../../../../domains/catalogue/Habit.ts"
-import { doHabits, slotLabels, slotProgress } from "../data.ts"
+import { slotLabels, slotProgress } from "../data.ts"
 import type { View } from "../data.ts"
 import type { HabitId } from "../../../../kernel/Ids.ts"
 
@@ -16,8 +16,8 @@ export const TodayTile = <M>(
   view: View,
   onToggle: (id: HabitId, done: boolean) => M
 ): ReadonlyArray<Html> => {
-  const due = doHabits(view.data)
-  const done = due.filter((habit) => habit.doneToday).length
+  const due = view.data.habits.filter((habit) => habit.due)
+  const done = due.filter((habit) => habit.done).length
 
   return [
     TileHeader(h, { title: "Today", note: view.data.dateLabel }),
@@ -44,8 +44,8 @@ export const TodayTile = <M>(
                   CheckItem(h, {
                     hue: hueVar(habit.hue),
                     label: habit.name,
-                    done: habit.doneToday,
-                    onToggle: onToggle(habit.id, habit.doneToday)
+                    done: habit.done,
+                    onToggle: onToggle(habit.id, habit.done)
                   })
                 )
               ]
