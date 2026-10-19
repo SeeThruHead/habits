@@ -1,19 +1,25 @@
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { BarChart } from "../../../components/data/Charts.ts"
-import { Dot, Item, ItemBlock, Label, List, Value } from "../../../components/data/Item.ts"
+import { Detail, Dot, Item, ItemBlock, Label, List, Value } from "../../../components/data/Item.ts"
 import { TileHeader } from "../../../components/dashboard/Tile.ts"
-import { lastDays, visibleDays, weeklyAverages } from "../../../lib/series.ts"
+import { chunk, lastDays, visibleDays } from "../../../lib/series.ts"
 import { hueVar } from "../../../theme/themes.ts"
 import type { View } from "../data.ts"
 
-export const SlipsTile = <M>(h: HtmlBuilder<M>, view: View): ReadonlyArray<Html> => [
-  TileHeader(h, { title: "Avoiding", note: "slips per week, last 12 weeks" }),
-  List(h, {
-    children: view.data.habits
-      .filter((habit) => habit.kind === "avoid")
-      .map((habit) => {
-        const weekly = weeklyAverages(lastDays(habit.values, visibleDays(12, view.data.elapsedInWeek))).map((value) =>
-          Math.round(value * 7)
+export const SlipsTile = <M>(h: HtmlBuilder<M>, view: View): ReadonlyArray<Html> => {
+  const avoided = view.data.habits.filter((habit) => habit.kind === "avoid")
+  if (avoided.length === 0)
+    return [
+      TileHeader(h, { title: "Avoiding", note: "slips per week" }),
+      Detail(h, { text: "Habits you're trying to avoid show their slips here." })
+    ]
+
+  return [
+    TileHeader(h, { title: "Avoiding", note: "slips per week, last 12 weeks" }),
+    List(h, {
+      children: avoided.map((habit) => {
+        const weekly = chunk(lastDays(habit.slips, visibleDays(12, view.data.elapsedInWeek)), 7).map((week) =>
+          week.reduce((sum, slips) => sum + slips, 0)
         )
 
         return ItemBlock(h, {
@@ -25,9 +31,10 @@ export const SlipsTile = <M>(h: HtmlBuilder<M>, view: View): ReadonlyArray<Html>
                 Value(h, { text: `${weekly.at(-2) ?? 0} last week` })
               ]
             }),
-            BarChart(h, { hue: hueVar(habit.hue), values: weekly, max: 7, height: 44 })
+            BarChart(h, { hue: hueVar(habit.hue), values: weekly, max: Math.max(7, ...weekly), height: 44 })
           ]
         })
       })
-  })
-]
+    })
+  ]
+}

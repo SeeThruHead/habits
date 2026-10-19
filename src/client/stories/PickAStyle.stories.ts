@@ -35,7 +35,7 @@ export const StylesProgress: StoryObj = {
   render: (_args, { globals }: Context) =>
     row(
       looks.map(([look, label]) =>
-        labelled(label, Programs.progress({ ...appearanceOf(globals), look }, 4, ["health"]))
+        labelled(label, Programs.progress({ ...appearanceOf(globals), look }, { weeks: 4, expanded: [] }))
       )
     )
 }

@@ -1,10 +1,11 @@
-import { Schema } from "effect"
-import type { Update } from "foldkit"
+import { Option } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { defineMessageUnion } from "foldkit/message"
 import { defineView } from "foldkit/submodel"
+import { Button } from "../../components/controls/Button.ts"
+import { FieldError } from "../../components/controls/Field.ts"
 import { Segmented } from "../../components/controls/Segmented.ts"
 import { Stepper } from "../../components/controls/Stepper.ts"
+import { TextInput } from "../../components/controls/TextInput.ts"
 import { Toggle } from "../../components/controls/Toggle.ts"
 import { Card } from "../../components/layout/Card.ts"
 import { Columns } from "../../components/layout/Columns.ts"
@@ -13,74 +14,23 @@ import { Screen } from "../../components/layout/Screen.ts"
 import { Section } from "../../components/layout/Section.ts"
 import { Stack } from "../../components/layout/Stack.ts"
 import { PaletteGrid, PaletteOption } from "../../components/settings/PalettePicker.ts"
+import { SecretBox } from "../../components/settings/SecretBox.ts"
 import { SettingControls, SettingRow, SettingText, SettingValue } from "../../components/settings/SettingRow.ts"
-import { Appearance, Look, Mode, Palette, looks, palettes } from "../../theme/themes.ts"
+import type { ApiTokenSummary, Preferences, Reminder, ReminderSlot } from "../../../domains/identity/model.ts"
+import { looks, palettes } from "../../theme/themes.ts"
+import { Message } from "./update.ts"
+import type { Model } from "./update.ts"
 
-export const ReminderSlot = Schema.Literals(["morning", "afternoon", "evening"])
-export type ReminderSlot = typeof ReminderSlot.Type
+export type Props = {
+  readonly ui: Model
+  readonly preferences: Preferences
+  readonly tokens: ReadonlyArray<ApiTokenSummary>
+  readonly displayName: string
+  readonly username: string | null
+  readonly origin: string
+}
 
-const Reminder = Schema.Struct({ slot: ReminderSlot, on: Schema.Boolean, minutes: Schema.Finite })
-type Reminder = typeof Reminder.Type
-
-const Token = Schema.Struct({ name: Schema.String, lastUsed: Schema.String })
-
-export const Model = Schema.Struct({
-  appearance: Appearance,
-  cutoffHour: Schema.Finite,
-  timeZone: Schema.String,
-  away: Schema.Boolean,
-  awayShare: Schema.Finite,
-  skipsLeft: Schema.Finite,
-  reminders: Schema.Array(Reminder),
-  healthConnected: Schema.Boolean,
-  tokens: Schema.Array(Token)
-})
-export type Model = typeof Model.Type
-
-export const Message = defineMessageUnion({
-  ChoseLook: { look: Look },
-  ChosePalette: { palette: Palette },
-  ChoseMode: { mode: Mode },
-  SteppedCutoff: { by: Schema.Finite },
-  ToggledAway: {},
-  SteppedAwayShare: { by: Schema.Finite },
-  ToggledReminder: { slot: ReminderSlot },
-  SteppedReminder: { slot: ReminderSlot, by: Schema.Finite }
-})
-export type Message = typeof Message.Type
-
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
-
-const changeReminder = (model: Model, slot: ReminderSlot, change: (reminder: Reminder) => Reminder): Model => ({
-  ...model,
-  reminders: model.reminders.map((reminder) => (reminder.slot === slot ? change(reminder) : reminder))
-})
-
-const withAppearance = (model: Model, change: Partial<Appearance>): Model => ({
-  ...model,
-  appearance: { ...model.appearance, ...change }
-})
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    ChoseLook: ({ look }) => ({ model: withAppearance(model, { look }) }),
-    ChosePalette: ({ palette }) => ({ model: withAppearance(model, { palette }) }),
-    ChoseMode: ({ mode }) => ({ model: withAppearance(model, { mode }) }),
-    SteppedCutoff: ({ by }) => ({ model: { ...model, cutoffHour: clamp(model.cutoffHour + by, 0, 6) } }),
-    ToggledAway: () => ({ model: { ...model, away: !model.away } }),
-    SteppedAwayShare: ({ by }) => ({ model: { ...model, awayShare: clamp(model.awayShare + by, 0, 100) } }),
-    ToggledReminder: ({ slot }) => ({
-      model: changeReminder(model, slot, (reminder) => ({ ...reminder, on: !reminder.on }))
-    }),
-    SteppedReminder: ({ slot, by }) => ({
-      model: changeReminder(model, slot, (reminder) => ({
-        ...reminder,
-        minutes: clamp(reminder.minutes + by, 300, 1380)
-      }))
-    })
-  })
-
-const time = (minutes: number): string => {
+export const clockTime = (minutes: number): string => {
   const hour = Math.floor(minutes / 60)
   const suffix = hour >= 12 ? "PM" : "AM"
 
@@ -93,28 +43,28 @@ const reminderLabels: { readonly [slot in ReminderSlot]: string } = {
   evening: "Evening"
 }
 
-const group = (h: HtmlBuilder<Message>, model: Model, title: string, rows: ReadonlyArray<Html>): Html =>
+const group = (h: HtmlBuilder<Message>, props: Props, title: string, rows: ReadonlyArray<Html>): Html =>
   Section(h, {
-    look: model.appearance.look,
+    look: props.preferences.appearance.look,
     title,
     spaced: true,
-    children: [Card(h, { look: model.appearance.look, children: rows })]
+    children: [Card(h, { look: props.preferences.appearance.look, children: rows })]
   })
 
-const appearance = (h: HtmlBuilder<Message>, model: Model): Html => {
-  const look = model.appearance.look
+const appearance = (h: HtmlBuilder<Message>, props: Props): Html => {
+  const current = props.preferences.appearance
 
-  return group(h, model, "Appearance", [
+  return group(h, props, "Appearance", [
     SettingRow(h, {
       first: true,
       children: [
         SettingText(h, { label: "Style" }),
         Segmented(h, {
-          look,
+          look: current.look,
           label: "Style",
           options: looks.map(([value, label]) => ({ value, label })),
-          selected: look,
-          onChoose: (choice) => Message.ChoseLook({ look: choice })
+          selected: current.look,
+          onChoose: (look) => Message.ChoseLook({ look })
         })
       ]
     }),
@@ -122,13 +72,13 @@ const appearance = (h: HtmlBuilder<Message>, model: Model): Html => {
       children: [
         SettingText(h, { label: "Theme" }),
         Segmented(h, {
-          look,
+          look: current.look,
           label: "Theme",
           options: [
             { value: "light", label: "Light" },
             { value: "dark", label: "Dark" }
           ],
-          selected: model.appearance.mode,
+          selected: current.mode,
           onChoose: (mode) => Message.ChoseMode({ mode })
         })
       ]
@@ -140,9 +90,9 @@ const appearance = (h: HtmlBuilder<Message>, model: Model): Html => {
         PaletteGrid(h, {
           children: palettes.map(([palette, label]) =>
             PaletteOption(h, {
-              preview: { ...model.appearance, palette },
+              preview: { ...current, palette },
               label,
-              selected: model.appearance.palette === palette,
+              selected: current.palette === palette,
               onChoose: Message.ChosePalette({ palette })
             })
           )
@@ -152,8 +102,8 @@ const appearance = (h: HtmlBuilder<Message>, model: Model): Html => {
   ])
 }
 
-const day = (h: HtmlBuilder<Message>, model: Model): Html =>
-  group(h, model, "Your day", [
+const day = (h: HtmlBuilder<Message>, props: Props): Html =>
+  group(h, props, "Your day", [
     SettingRow(h, {
       first: true,
       children: [SettingText(h, { label: "Week starts" }), SettingValue(h, { text: "Sunday" })]
@@ -163,22 +113,24 @@ const day = (h: HtmlBuilder<Message>, model: Model): Html =>
         SettingText(h, { label: "Day ends at", hint: "Taps before this count for the day before" }),
         Stepper(h, {
           label: "day end",
-          value: time(model.cutoffHour * 60),
+          value: clockTime(props.preferences.dayCutoffHour * 60),
           onLess: Message.SteppedCutoff({ by: -1 }),
           onMore: Message.SteppedCutoff({ by: 1 })
         })
       ]
     }),
-    SettingRow(h, { children: [SettingText(h, { label: "Time zone" }), SettingValue(h, { text: model.timeZone })] })
+    SettingRow(h, {
+      children: [SettingText(h, { label: "Time zone" }), SettingValue(h, { text: props.preferences.timeZone })]
+    })
   ])
 
-const away = (h: HtmlBuilder<Message>, model: Model): Html =>
-  group(h, model, "Away and skips", [
+const away = (h: HtmlBuilder<Message>, props: Props): Html =>
+  group(h, props, "Away", [
     SettingRow(h, {
       first: true,
       children: [
         SettingText(h, { label: "I'm away", hint: "Targets drop while you travel" }),
-        Toggle(h, { label: "I'm away", on: model.away, onToggle: Message.ToggledAway() })
+        Toggle(h, { label: "I'm away", on: props.preferences.away, onToggle: Message.ToggledAway() })
       ]
     }),
     SettingRow(h, {
@@ -186,16 +138,10 @@ const away = (h: HtmlBuilder<Message>, model: Model): Html =>
         SettingText(h, { label: "Targets while away", hint: "Share of the usual target" }),
         Stepper(h, {
           label: "away share",
-          value: `${model.awayShare}%`,
+          value: `${props.preferences.awayShare}%`,
           onLess: Message.SteppedAwayShare({ by: -10 }),
           onMore: Message.SteppedAwayShare({ by: 10 })
         })
-      ]
-    }),
-    SettingRow(h, {
-      children: [
-        SettingText(h, { label: "Skip tokens", hint: "Earn one back for every 10 days you finish everything" }),
-        SettingValue(h, { text: `${model.skipsLeft} left` })
       ]
     })
   ])
@@ -204,14 +150,14 @@ const reminderRow = (h: HtmlBuilder<Message>, reminder: Reminder, first: boolean
   SettingRow(h, {
     first,
     children: [
-      SettingText(h, { label: reminderLabels[reminder.slot], hint: reminder.on ? time(reminder.minutes) : "Off" }),
+      SettingText(h, { label: reminderLabels[reminder.slot], hint: reminder.on ? clockTime(reminder.minute) : "Off" }),
       SettingControls(h, {
         children: [
           ...(reminder.on
             ? [
                 Stepper(h, {
                   label: `${reminder.slot} time`,
-                  value: time(reminder.minutes),
+                  value: clockTime(reminder.minute),
                   onLess: Message.SteppedReminder({ slot: reminder.slot, by: -30 }),
                   onMore: Message.SteppedReminder({ slot: reminder.slot, by: 30 })
                 })
@@ -227,61 +173,102 @@ const reminderRow = (h: HtmlBuilder<Message>, reminder: Reminder, first: boolean
     ]
   })
 
-const reminders = (h: HtmlBuilder<Message>, model: Model): Html =>
+const reminders = (h: HtmlBuilder<Message>, props: Props): Html =>
   group(
     h,
-    model,
+    props,
     "Reminders",
-    model.reminders.map((reminder, index) => reminderRow(h, reminder, index === 0))
+    props.preferences.reminders.map((reminder, index) => reminderRow(h, reminder, index === 0))
   )
 
-const connections = (h: HtmlBuilder<Message>, model: Model): Html =>
-  group(h, model, "Connections", [
+const secretLines = (props: Props, secret: string) => [
+  secret,
+  `claude mcp add --transport http habits ${props.origin}/mcp --header "Authorization: Bearer ${secret}"`
+]
+
+const agents = (h: HtmlBuilder<Message>, props: Props): Html =>
+  group(h, props, "Agents", [
+    ...props.tokens.map((token, index) =>
+      SettingRow(h, {
+        first: index === 0,
+        children: [
+          SettingText(h, { label: token.name, hint: "Can read and change your habits over MCP" }),
+          Button(h, { label: "Revoke", onPress: Message.RevokedToken({ id: token.id }), tone: "danger" })
+        ]
+      })
+    ),
+    SettingRow(h, {
+      first: props.tokens.length === 0,
+      stacked: true,
+      children: [
+        SettingText(h, { label: "Connect an agent", hint: "Claude Code, Codex or Claude Desktop" }),
+        Stack(h, {
+          direction: "row",
+          children: [
+            TextInput(h, {
+              label: "Token name",
+              value: props.ui.tokenName,
+              placeholder: "Claude Code",
+              onChange: (name) => Message.ChangedTokenName({ name })
+            }),
+            Button(h, { label: "Create token", onPress: Message.CreatedToken() })
+          ]
+        }),
+        ...Option.match(props.ui.error, { onNone: () => [], onSome: (text) => [FieldError(h, { text })] }),
+        ...Option.match(props.ui.secret, {
+          onNone: () => [],
+          onSome: (secret) => [
+            SecretBox(h, { label: "Copy this now. It won't be shown again.", lines: secretLines(props, secret) }),
+            Button(h, { label: "Done", onPress: Message.DismissedSecret(), tone: "quiet" })
+          ]
+        })
+      ]
+    })
+  ])
+
+const account = (h: HtmlBuilder<Message>, props: Props): Html =>
+  group(h, props, "Account", [
     SettingRow(h, {
       first: true,
       children: [
-        SettingText(h, { label: "Apple Health", hint: "Steps arrive through the iOS Shortcut" }),
-        SettingValue(h, { text: model.healthConnected ? "Connected" : "Set up", good: model.healthConnected })
+        SettingText(h, {
+          label: props.displayName,
+          hint: props.username === null ? "Signed in" : `Signed in as ${props.username}`
+        }),
+        Button(h, { label: "Log out", onPress: Message.PressedLogOut(), tone: "quiet" })
       ]
-    }),
-    ...model.tokens.map((token) =>
-      SettingRow(h, {
-        children: [
-          SettingText(h, { label: token.name, hint: `Agent access, last used ${token.lastUsed}` }),
-          SettingValue(h, { text: "Revoke" })
-        ]
-      })
-    )
+    })
   ])
 
-export const page = (model: Model, h: HtmlBuilder<Message>): Html =>
+export const page = (props: Props, h: HtmlBuilder<Message>): Html =>
   Screen(h, {
     children: [
-      PageHeader(h, { look: model.appearance.look, title: "Settings" }),
-      appearance(h, model),
-      day(h, model),
-      away(h, model),
-      reminders(h, model),
-      connections(h, model)
+      PageHeader(h, { look: props.preferences.appearance.look, title: "Settings" }),
+      appearance(h, props),
+      day(h, props),
+      away(h, props),
+      reminders(h, props),
+      agents(h, props),
+      account(h, props)
     ]
   })
 
-export const deskPage = (model: Model, h: HtmlBuilder<Message>): Html =>
+export const deskPage = (props: Props, h: HtmlBuilder<Message>): Html =>
   Stack(h, {
     gap: 0,
     children: [
-      PageHeader(h, { look: model.appearance.look, title: "Settings" }),
+      PageHeader(h, { look: props.preferences.appearance.look, title: "Settings" }),
       Columns(h, {
         template: "repeat(2, minmax(0, 1fr))",
         gap: 28,
         children: [
-          Stack(h, { gap: 0, children: [appearance(h, model), connections(h, model)] }),
-          Stack(h, { gap: 0, children: [day(h, model), away(h, model), reminders(h, model)] })
+          Stack(h, { gap: 0, children: [appearance(h, props), agents(h, props)] }),
+          Stack(h, { gap: 0, children: [day(h, props), away(h, props), reminders(h, props), account(h, props)] })
         ]
       })
     ]
   })
 
-export const view = defineView<Model, Message>(page)
+export const view = defineView<Props, Message>(page)
 
-export const deskView = defineView<Model, Message>(deskPage)
+export const deskView = defineView<Props, Message>(deskPage)

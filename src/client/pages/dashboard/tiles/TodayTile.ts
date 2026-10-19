@@ -6,10 +6,16 @@ import { TileHeader } from "../../../components/dashboard/Tile.ts"
 import { CheckItem } from "../../../components/habits/CheckItem.ts"
 import { Stack } from "../../../components/layout/Stack.ts"
 import { hueVar } from "../../../theme/themes.ts"
-import { Slot, doHabits, slotLabels, slotProgress } from "../data.ts"
+import { Slot } from "../../../../domains/catalogue/model.ts"
+import { doHabits, slotLabels, slotProgress } from "../data.ts"
 import type { View } from "../data.ts"
+import type { HabitId } from "../../../../kernel/Ids.ts"
 
-export const TodayTile = <M>(h: HtmlBuilder<M>, view: View, onToggle: (id: string) => M): ReadonlyArray<Html> => {
+export const TodayTile = <M>(
+  h: HtmlBuilder<M>,
+  view: View,
+  onToggle: (id: HabitId, done: boolean) => M
+): ReadonlyArray<Html> => {
   const due = doHabits(view.data)
   const done = due.filter((habit) => habit.doneToday).length
 
@@ -39,7 +45,7 @@ export const TodayTile = <M>(h: HtmlBuilder<M>, view: View, onToggle: (id: strin
                     hue: hueVar(habit.hue),
                     label: habit.name,
                     done: habit.doneToday,
-                    onToggle: onToggle(habit.id)
+                    onToggle: onToggle(habit.id, habit.doneToday)
                   })
                 )
               ]

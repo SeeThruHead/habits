@@ -1,0 +1,125 @@
+import { Option, Result, Schema } from "effect"
+import type { Update } from "foldkit"
+import { defineMessageUnion } from "foldkit/message"
+import { CategoryFields, CategoryName, HabitConfig, Hue } from "../../../domains/catalogue/model.ts"
+import type { Category, Habit } from "../../../domains/catalogue/model.ts"
+import { CategoryId, HabitId } from "../../../kernel/Ids.ts"
+import * as Editor from "./editor/draft.ts"
+
+const CategoryDraft = Schema.Struct({ name: Schema.String, hue: Hue, error: Schema.NullOr(Schema.String) })
+type CategoryDraft = typeof CategoryDraft.Type
+
+export const Model = Schema.Struct({
+  draft: Schema.Option(Editor.Draft),
+  category: Schema.Option(CategoryDraft)
+})
+export type Model = typeof Model.Type
+
+export const initial: Model = { draft: Option.none(), category: Option.none() }
+
+export const Message = defineMessageUnion({
+  OpenedHabit: { id: HabitId },
+  StartedNew: {},
+  Cancelled: {},
+  Saved: {},
+  Archived: {},
+  GotEditor: { message: Editor.Message },
+  StartedCategory: {},
+  ChangedCategoryName: { name: Schema.String },
+  ChoseCategoryHue: { hue: Hue },
+  SavedCategory: {},
+  CancelledCategory: {},
+  CategoryAdded: { id: CategoryId, hue: Hue }
+})
+export type Message = typeof Message.Type
+
+export const OutMessage = defineMessageUnion({
+  SaveHabit: { habitId: Schema.NullOr(HabitId), config: HabitConfig },
+  ArchiveHabit: { habitId: HabitId },
+  CreateCategory: { fields: CategoryFields }
+})
+export type OutMessage = typeof OutMessage.Type
+
+export type Return = Update.ReturnWithOutMessage<Model, Message, OutMessage>
+
+export type Context = { readonly habits: ReadonlyArray<Habit>; readonly categories: ReadonlyArray<Category> }
+
+const opened = (model: Model, context: Context, id: HabitId): Model => ({
+  ...model,
+  draft: Option.map(Option.fromNullishOr(context.habits.find((habit) => habit.id === id)), Editor.fromHabit)
+})
+
+const saved = (model: Model): Return =>
+  Option.match(model.draft, {
+    onNone: () => ({ model }),
+    onSome: (draft) =>
+      Result.match(Editor.toConfig(draft), {
+        onFailure: (error) => ({ model: { ...model, draft: Option.some({ ...draft, error }) } }),
+        onSuccess: (config) => ({
+          model: { ...model, draft: Option.none() },
+          outMessage: OutMessage.SaveHabit({ habitId: draft.habitId, config })
+        })
+      })
+  })
+
+const archived = (model: Model): Return => {
+  const habitId = Option.flatMap(model.draft, (draft) => Option.fromNullishOr(draft.habitId))
+
+  return Option.match(habitId, {
+    onNone: () => ({ model: { ...model, draft: Option.none() } }),
+    onSome: (id) => ({
+      model: { ...model, draft: Option.none() },
+      outMessage: OutMessage.ArchiveHabit({ habitId: id })
+    })
+  })
+}
+
+const decodeName = Schema.decodeUnknownOption(CategoryName)
+
+const savedCategory = (model: Model): Return =>
+  Option.match(model.category, {
+    onNone: () => ({ model }),
+    onSome: (draft) =>
+      Option.match(decodeName(draft.name.trim()), {
+        onNone: () => ({
+          model: {
+            ...model,
+            category: Option.some({ ...draft, error: "Give the category a name up to 80 characters" })
+          }
+        }),
+        onSome: (name) => ({
+          model: { ...model, category: Option.none() },
+          outMessage: OutMessage.CreateCategory({ fields: { name, hue: draft.hue } })
+        })
+      })
+  })
+
+const editCategory = (model: Model, change: Partial<CategoryDraft>): Model => ({
+  ...model,
+  category: Option.map(model.category, (draft) => ({ ...draft, ...change, error: null }))
+})
+
+export const update = (model: Model, message: Message, context: Context): Return =>
+  Message.match<Return>(message, {
+    OpenedHabit: ({ id }) => ({ model: opened(model, context, id) }),
+    StartedNew: () => ({ model: { ...model, draft: Option.some(Editor.blank(context.categories)) } }),
+    Cancelled: () => ({ model: { ...model, draft: Option.none() } }),
+    Saved: () => saved(model),
+    Archived: () => archived(model),
+    GotEditor: ({ message: child }) => ({
+      model: { ...model, draft: Option.map(model.draft, (draft) => Editor.update(draft, child)) }
+    }),
+    StartedCategory: () => ({ model: { ...model, category: Option.some({ name: "", hue: "sky", error: null }) } }),
+    ChangedCategoryName: ({ name }) => ({ model: editCategory(model, { name }) }),
+    ChoseCategoryHue: ({ hue }) => ({ model: editCategory(model, { hue }) }),
+    SavedCategory: () => savedCategory(model),
+    CancelledCategory: () => ({ model: { ...model, category: Option.none() } }),
+    CategoryAdded: ({ id, hue }) => ({
+      model: {
+        ...model,
+        draft: Option.map(model.draft, (draft) =>
+          draft.categoryId === null ? { ...draft, categoryId: id, hue } : draft
+        )
+      }
+    })
+  })

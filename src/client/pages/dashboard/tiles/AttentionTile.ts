@@ -2,7 +2,7 @@ import type { Html, HtmlBuilder } from "foldkit/html"
 import { Detail, Dot, Item, ItemBlock, Label, List, Value } from "../../../components/data/Item.ts"
 import { TileHeader } from "../../../components/dashboard/Tile.ts"
 import { hueVar } from "../../../theme/themes.ts"
-import { doHabits, previousScore, scoreOf, signed } from "../data.ts"
+import { doHabits, previousScore, scoreOf, settledFor, signed } from "../data.ts"
 import type { DashHabit, View } from "../data.ts"
 
 const adviceFor = (habit: DashHabit, recent: number): string => {
@@ -13,6 +13,12 @@ const adviceFor = (habit: DashHabit, recent: number): string => {
 }
 
 export const AttentionTile = <M>(h: HtmlBuilder<M>, view: View): ReadonlyArray<Html> => {
+  if (view.data.activeDays < settledFor)
+    return [
+      TileHeader(h, { title: "Needs attention", note: "last 4 weeks" }),
+      Detail(h, { text: "Suggestions start after two weeks of tracking." })
+    ]
+
   const slipping = doHabits(view.data)
     .map((habit) => {
       const recent = scoreOf(habit.values, 28)

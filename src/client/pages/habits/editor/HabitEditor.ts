@@ -1,9 +1,7 @@
-import { Schema } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { defineMessageUnion } from "foldkit/message"
 import { Button } from "../../../components/controls/Button.ts"
 import { Chips } from "../../../components/controls/Chips.ts"
-import { Field, FieldLine } from "../../../components/controls/Field.ts"
+import { Field, FieldError, FieldLine } from "../../../components/controls/Field.ts"
 import { Segmented } from "../../../components/controls/Segmented.ts"
 import { Stepper } from "../../../components/controls/Stepper.ts"
 import { Swatches } from "../../../components/controls/Swatches.ts"
@@ -11,58 +9,27 @@ import { TextInput } from "../../../components/controls/TextInput.ts"
 import { Toggle } from "../../../components/controls/Toggle.ts"
 import { PageHeader } from "../../../components/layout/PageHeader.ts"
 import { Stack } from "../../../components/layout/Stack.ts"
-import { Hue, hueVar, hues } from "../../../theme/themes.ts"
+import { Slot } from "../../../../domains/catalogue/model.ts"
+import type { Category } from "../../../../domains/catalogue/model.ts"
+import { hueVar, hues } from "../../../theme/themes.ts"
 import type { Look } from "../../../theme/themes.ts"
-import { Kind, Measure, Slot, slotLabels } from "../habit.ts"
-import type { Category, Habit } from "../habit.ts"
-
-export const Message = defineMessageUnion({
-  ChangedName: { name: Schema.String },
-  ChangedUnit: { unit: Schema.String },
-  ChoseKind: { kind: Kind },
-  ChoseMeasure: { measure: Measure },
-  ChoseSlot: { slot: Slot },
-  ChoseCategory: { id: Schema.String, hue: Hue },
-  ChoseHue: { hue: Hue },
-  SteppedTarget: { by: Schema.Finite },
-  SteppedPerWeek: { by: Schema.Finite },
-  SteppedRest: { by: Schema.Finite },
-  SteppedWeight: { by: Schema.Finite },
-  ToggledStreak: {}
-})
-export type Message = typeof Message.Type
-
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
-
-export const update = (habit: Habit, message: Message): Habit =>
-  Message.match<Habit>(message, {
-    ChangedName: ({ name }) => ({ ...habit, name }),
-    ChangedUnit: ({ unit }) => ({ ...habit, unit }),
-    ChoseKind: ({ kind }) => ({ ...habit, kind }),
-    ChoseMeasure: ({ measure }) => ({ ...habit, measure }),
-    ChoseSlot: ({ slot }) => ({ ...habit, slot }),
-    ChoseCategory: ({ id, hue }) => ({ ...habit, category: id, hue }),
-    ChoseHue: ({ hue }) => ({ ...habit, hue }),
-    SteppedTarget: ({ by }) => ({ ...habit, target: clamp(habit.target + by, 1, 100000) }),
-    SteppedPerWeek: ({ by }) => ({ ...habit, perWeek: clamp(habit.perWeek + by, 1, 7) }),
-    SteppedRest: ({ by }) => ({ ...habit, restDays: clamp(habit.restDays + by, 0, 3) }),
-    SteppedWeight: ({ by }) => ({ ...habit, weight: clamp(habit.weight + by, 1, 5) }),
-    ToggledStreak: () => ({ ...habit, streak: !habit.streak })
-  })
+import { slotLabels } from "../habit.ts"
+import { Message } from "./draft.ts"
+import type { Draft } from "./draft.ts"
 
 export type HabitEditorProps<M> = {
   readonly look: Look
-  readonly habit: Habit
-  readonly isNew: boolean
+  readonly draft: Draft
   readonly categories: ReadonlyArray<Category>
   readonly toMessage: (message: Message) => M
   readonly onSave: M
   readonly onCancel: M
   readonly onArchive: M
+  readonly onNewCategory: M
 }
 
 const measureFields = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): ReadonlyArray<Html> => {
-  const { habit, toMessage } = props
+  const { draft: habit, toMessage } = props
   if (habit.kind === "avoid") return []
   const step = habit.measure === "health" ? 1000 : 1
 
@@ -143,14 +110,15 @@ const measureFields = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): Readon
 }
 
 export const HabitEditor = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): Html => {
-  const { habit, toMessage } = props
+  const { draft: habit, toMessage } = props
+  const isNew = habit.habitId === null
 
   return Stack(h, {
     gap: 0,
     children: [
       PageHeader(h, {
         look: props.look,
-        title: props.isNew ? "New habit" : "Edit habit",
+        title: isNew ? "New habit" : "Edit habit",
         actions: [Button(h, { label: "Cancel", onPress: props.onCancel, tone: "quiet" })]
       }),
       Field(h, {
@@ -195,6 +163,14 @@ export const HabitEditor = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): H
       Field(h, {
         label: "Category",
         children: [
+          ...(props.categories.length === 0
+            ? [
+                FieldLine(h, {
+                  text: "No categories yet",
+                  control: Button(h, { label: "New category", onPress: props.onNewCategory, tone: "quiet" })
+                })
+              ]
+            : []),
           Chips(h, {
             label: "Category",
             options: props.categories.map((category) => ({
@@ -202,7 +178,7 @@ export const HabitEditor = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): H
               label: category.name,
               color: hueVar(category.hue)
             })),
-            selected: habit.category,
+            selected: habit.categoryId ?? undefined,
             onChoose: (id) =>
               toMessage(
                 Message.ChoseCategory({
@@ -238,12 +214,13 @@ export const HabitEditor = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): H
           })
         ]
       }),
+      ...(habit.error === null ? [] : [FieldError(h, { text: habit.error })]),
       Stack(h, {
         direction: "row",
         spread: true,
         children: [
-          ...(props.isNew ? [] : [Button(h, { label: "Archive", onPress: props.onArchive, tone: "danger" })]),
-          Button(h, { label: props.isNew ? "Add habit" : "Save", onPress: props.onSave })
+          ...(isNew ? [] : [Button(h, { label: "Archive", onPress: props.onArchive, tone: "danger" })]),
+          Button(h, { label: isNew ? "Add habit" : "Save", onPress: props.onSave })
         ]
       })
     ]

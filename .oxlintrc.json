@@ -32,7 +32,7 @@
     "import/no-unassigned-import": [
       "error",
       {
-        "allow": ["@fontsource-variable/**", "virtual:**"]
+        "allow": ["@fontsource-variable/**", "virtual:**", "**/*.css"]
       }
     ],
     "house/markup-in-components": "error"

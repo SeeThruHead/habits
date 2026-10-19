@@ -1,0 +1,40 @@
+import "@fontsource-variable/nunito"
+import "@fontsource-variable/inter"
+import "@fontsource-variable/fraunces"
+import "./base.css"
+import { Layer, Stream } from "effect"
+import { Runtime } from "foldkit"
+import * as Subscription from "foldkit/subscription"
+import { ApiClient, AuthClient } from "./api/ApiClient.ts"
+import { view } from "./app/AppView.ts"
+import { Message } from "./app/messages.ts"
+import { Model, initial } from "./app/model.ts"
+import type { Model as AppModel } from "./app/model.ts"
+import { init, update } from "./app/update.ts"
+
+const origin = globalThis.location.origin
+
+const subscriptions = Subscription.make<AppModel, Message>()((entry) => ({
+  resize: entry(
+    {},
+    {
+      modelToDependencies: () => ({}),
+      dependenciesToStream: () =>
+        Stream.fromEventListener(globalThis, "resize").pipe(
+          Stream.map(() => Message.Resized({ width: globalThis.innerWidth }))
+        )
+    }
+  )
+}))
+
+Runtime.run(
+  Runtime.makeApplication({
+    Model,
+    init: () => init(initial(globalThis.innerWidth, origin)),
+    update,
+    view: (model, h) => ({ title: "habits", body: view(model, h) }),
+    subscriptions,
+    container: document.getElementById("app"),
+    resources: Layer.mergeAll(ApiClient.layer(origin), AuthClient.layer(origin))
+  })
+)

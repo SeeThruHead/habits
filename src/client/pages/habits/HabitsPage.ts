@@ -1,7 +1,5 @@
-import { Option, Schema } from "effect"
-import type { Update } from "foldkit"
+import { Option } from "effect"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { defineMessageUnion } from "foldkit/message"
 import { defineView } from "foldkit/submodel"
 import { Button } from "../../components/controls/Button.ts"
 import { DataTable } from "../../components/data/DataTable.ts"
@@ -11,101 +9,68 @@ import { HabitListRow } from "../../components/habits/HabitListRow.ts"
 import { RowName, RowNote, RowText } from "../../components/habits/TapRow.ts"
 import { Card } from "../../components/layout/Card.ts"
 import { Columns } from "../../components/layout/Columns.ts"
+import { EmptyState } from "../../components/layout/EmptyState.ts"
 import { PageHeader } from "../../components/layout/PageHeader.ts"
 import { Screen } from "../../components/layout/Screen.ts"
 import { Section } from "../../components/layout/Section.ts"
 import { Sheet } from "../../components/layout/Sheet.ts"
-import { Look, hueVar } from "../../theme/themes.ts"
-import * as Editor from "./editor/HabitEditor.ts"
-import { Category, Habit, slotLabels, summary } from "./habit.ts"
+import { Stack } from "../../components/layout/Stack.ts"
+import type { Category, Habit } from "../../../domains/catalogue/model.ts"
+import { hueVar } from "../../theme/themes.ts"
+import type { Look } from "../../theme/themes.ts"
+import { CategoryEditor } from "./editor/CategoryEditor.ts"
+import { HabitEditor } from "./editor/HabitEditor.ts"
+import type { Draft } from "./editor/draft.ts"
+import { slotLabels, summary } from "./habit.ts"
+import { Message } from "./update.ts"
+import type { Model } from "./update.ts"
 
-const Draft = Schema.Struct({ habit: Habit, isNew: Schema.Boolean })
-type Draft = typeof Draft.Type
+export type Props = {
+  readonly ui: Model
+  readonly look: Look
+  readonly categories: ReadonlyArray<Category>
+  readonly habits: ReadonlyArray<Habit>
+  readonly rates: ReadonlyMap<string, number>
+}
 
-export const Model = Schema.Struct({
-  look: Look,
-  categories: Schema.Array(Category),
-  habits: Schema.Array(Habit),
-  draft: Schema.Option(Draft)
-})
-export type Model = typeof Model.Type
-
-export const Message = defineMessageUnion({
-  OpenedHabit: { id: Schema.String },
-  StartedNew: {},
-  Cancelled: {},
-  Saved: {},
-  Archived: {},
-  GotEditor: { message: Editor.Message }
-})
-export type Message = typeof Message.Type
-
-const blank = (model: Model): Habit => ({
-  id: `new-${model.habits.length + 1}`,
-  name: "",
-  category: model.categories[0]?.id ?? "",
-  hue: model.categories[0]?.hue ?? "sage",
-  kind: "do",
-  measure: "check",
-  target: 1,
-  unit: "",
-  perWeek: 7,
-  restDays: 0,
-  slot: "anytime",
-  weight: 1,
-  streak: false,
-  rate: 0
-})
-
-const opened = (model: Model, id: string): Model => ({
-  ...model,
-  draft: Option.map(Option.fromNullishOr(model.habits.find((habit) => habit.id === id)), (habit) => ({
-    habit,
-    isNew: false
-  }))
-})
-
-const saved = (model: Model, { habit, isNew }: Draft): Model => ({
-  ...model,
-  draft: Option.none(),
-  habits: isNew ? [...model.habits, habit] : model.habits.map((old) => (old.id === habit.id ? habit : old))
-})
-
-const archived = (model: Model, { habit }: Draft): Model => ({
-  ...model,
-  draft: Option.none(),
-  habits: model.habits.filter((old) => old.id !== habit.id)
-})
-
-const withDraft = (model: Model, change: (model: Model, draft: Draft) => Model): Model =>
-  Option.match(model.draft, { onNone: () => model, onSome: (draft) => change(model, draft) })
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    OpenedHabit: ({ id }) => ({ model: opened(model, id) }),
-    StartedNew: () => ({ model: { ...model, draft: Option.some({ habit: blank(model), isNew: true }) } }),
-    Cancelled: () => ({ model: { ...model, draft: Option.none() } }),
-    Saved: () => ({ model: withDraft(model, saved) }),
-    Archived: () => ({ model: withDraft(model, archived) }),
-    GotEditor: ({ message: child }) => ({
-      model: {
-        ...model,
-        draft: Option.map(model.draft, (draft) => ({ ...draft, habit: Editor.update(draft.habit, child) }))
-      }
-    })
-  })
-
-const editor = (h: HtmlBuilder<Message>, model: Model, draft: Draft): Html =>
-  Editor.HabitEditor(h, {
-    look: model.look,
-    habit: draft.habit,
-    isNew: draft.isNew,
-    categories: model.categories,
+const editor = (h: HtmlBuilder<Message>, props: Props, draft: Draft): Html =>
+  HabitEditor(h, {
+    look: props.look,
+    draft,
+    categories: props.categories,
     toMessage: (message) => Message.GotEditor({ message }),
     onSave: Message.Saved(),
     onCancel: Message.Cancelled(),
-    onArchive: Message.Archived()
+    onArchive: Message.Archived(),
+    onNewCategory: Message.StartedCategory()
   })
+
+const sheets = (h: HtmlBuilder<Message>, props: Props, placement: "cover" | "side"): ReadonlyArray<Html> => [
+  ...Option.match(props.ui.draft, {
+    onNone: () => [],
+    onSome: (draft) => [Sheet(h, { placement, children: [editor(h, props, draft)] })]
+  }),
+  ...Option.match(props.ui.category, {
+    onNone: () => [],
+    onSome: (draft) => [
+      Sheet(h, {
+        placement,
+        children: [
+          CategoryEditor(h, {
+            look: props.look,
+            name: draft.name,
+            hue: draft.hue,
+            error: draft.error,
+            onName: (name) => Message.ChangedCategoryName({ name }),
+            onHue: (hue) => Message.ChoseCategoryHue({ hue }),
+            onSave: Message.SavedCategory(),
+            onCancel: Message.CancelledCategory()
+          })
+        ]
+      })
+    ]
+  })
+]
 
 const listRow = (h: HtmlBuilder<Message>, habit: Habit, first: boolean): Html =>
   HabitListRow(h, {
@@ -122,58 +87,64 @@ const listRow = (h: HtmlBuilder<Message>, habit: Habit, first: boolean): Html =>
     ]
   })
 
-const categorySection = (h: HtmlBuilder<Message>, model: Model, category: Category): ReadonlyArray<Html> => {
-  const habits = model.habits.filter((habit) => habit.category === category.id)
+const categorySection = (h: HtmlBuilder<Message>, props: Props, category: Category): Html => {
+  const habits = props.habits.filter((habit) => habit.categoryId === category.id)
 
-  return habits.length === 0
-    ? []
-    : [
-        Section(h, {
-          look: model.look,
-          title: category.name,
-          spaced: true,
-          children: [
-            Card(h, { look: model.look, children: habits.map((habit, index) => listRow(h, habit, index === 0)) })
-          ]
-        })
-      ]
+  return Section(h, {
+    look: props.look,
+    title: category.name,
+    spaced: true,
+    children: [
+      habits.length === 0
+        ? EmptyState(h, { title: "No habits yet", text: `Nothing in ${category.name} yet.` })
+        : Card(h, { look: props.look, children: habits.map((habit, index) => listRow(h, habit, index === 0)) })
+    ]
+  })
 }
 
-export const page = (model: Model, h: HtmlBuilder<Message>): Html =>
+const actions = (h: HtmlBuilder<Message>) => [
+  Button(h, { label: "New category", onPress: Message.StartedCategory(), tone: "quiet" }),
+  Button(h, { label: "New habit", onPress: Message.StartedNew() })
+]
+
+const empty = (h: HtmlBuilder<Message>) =>
+  EmptyState(h, {
+    title: "Start with a category",
+    text: "Categories group habits, like Fitness or Reading. Add one, then add habits to it.",
+    action: { label: "New category", onPress: Message.StartedCategory() }
+  })
+
+export const page = (props: Props, h: HtmlBuilder<Message>): Html =>
   Screen(h, {
     children: [
-      PageHeader(h, {
-        look: model.look,
-        title: "Habits",
-        actions: [Button(h, { label: "New", onPress: Message.StartedNew() })]
-      }),
-      ...model.categories.flatMap((category) => categorySection(h, model, category)),
-      ...Option.match(model.draft, {
-        onNone: () => [],
-        onSome: (draft) => [Sheet(h, { placement: "cover", children: [editor(h, model, draft)] })]
-      })
+      PageHeader(h, { look: props.look, title: "Habits", actions: actions(h) }),
+      ...(props.categories.length === 0
+        ? [empty(h)]
+        : props.categories.map((category) => categorySection(h, props, category))),
+      ...sheets(h, props, "cover")
     ]
   })
 
-const categoryName = (model: Model, id: string) => model.categories.find((category) => category.id === id)?.name ?? ""
+const categoryName = (props: Props, habit: Habit) =>
+  props.categories.find((category) => category.id === habit.categoryId)?.name ?? ""
 
-const rateCell = (h: HtmlBuilder<Message>, habit: Habit): Html =>
-  Item(h, {
-    children: [
-      Meter(h, { hue: hueVar(habit.hue), share: habit.rate }),
-      Value(h, { text: `${Math.round(habit.rate * 100)}%` })
-    ]
+const rateCell = (h: HtmlBuilder<Message>, props: Props, habit: Habit): Html => {
+  const rate = props.rates.get(habit.id) ?? 0
+
+  return Item(h, {
+    children: [Meter(h, { hue: hueVar(habit.hue), share: rate }), Value(h, { text: `${Math.round(rate * 100)}%` })]
   })
+}
 
-const table = (h: HtmlBuilder<Message>, model: Model): Html =>
+const table = (h: HtmlBuilder<Message>, props: Props): Html =>
   Card(h, {
-    look: model.look,
+    look: props.look,
     children: [
       DataTable(h, {
         columns: ["Habit", "Category", "Target", "When", "Weight", "Last 4 weeks"],
-        rows: model.habits.map((habit) => ({
+        rows: props.habits.map((habit) => ({
           key: habit.id,
-          selected: Option.exists(model.draft, (draft) => draft.habit.id === habit.id),
+          selected: Option.exists(props.ui.draft, (draft) => draft.habitId === habit.id),
           onSelect: Message.OpenedHabit({ id: habit.id }),
           cells: [
             Item(h, {
@@ -182,41 +153,39 @@ const table = (h: HtmlBuilder<Message>, model: Model): Html =>
                 Label(h, { text: habit.name })
               ]
             }),
-            categoryName(model, habit.category),
+            categoryName(props, habit),
             summary(habit),
             slotLabels[habit.slot],
             `${habit.weight}×`,
-            rateCell(h, habit)
+            rateCell(h, props, habit)
           ]
         }))
       })
     ]
   })
 
-export const deskPage = (model: Model, h: HtmlBuilder<Message>): Html =>
+const hasSheet = (props: Props) => Option.isSome(props.ui.draft) || Option.isSome(props.ui.category)
+
+export const deskPage = (props: Props, h: HtmlBuilder<Message>): Html =>
   Columns(h, {
-    template: Option.isSome(model.draft) ? "minmax(0, 1fr) 400px" : "minmax(0, 1fr)",
+    template: hasSheet(props) ? "minmax(0, 1fr) 400px" : "minmax(0, 1fr)",
     children: [
-      Columns(h, {
-        template: "minmax(0, 1fr)",
+      Stack(h, {
         gap: 0,
         children: [
           PageHeader(h, {
-            look: model.look,
+            look: props.look,
             title: "Habits",
-            subtitle: `${model.habits.length} habits`,
-            actions: [Button(h, { label: "New habit", onPress: Message.StartedNew() })]
+            subtitle: `${props.habits.length} habits in ${props.categories.length} categories`,
+            actions: actions(h)
           }),
-          table(h, model)
+          props.categories.length === 0 ? empty(h) : table(h, props)
         ]
       }),
-      ...Option.match(model.draft, {
-        onNone: () => [],
-        onSome: (draft) => [Sheet(h, { placement: "side", children: [editor(h, model, draft)] })]
-      })
+      ...sheets(h, props, "side")
     ]
   })
 
-export const view = defineView<Model, Message>(page)
+export const view = defineView<Props, Message>(page)
 
-export const deskView = defineView<Model, Message>(deskPage)
+export const deskView = defineView<Props, Message>(deskPage)

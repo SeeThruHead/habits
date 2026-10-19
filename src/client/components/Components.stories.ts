@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html-vite"
+import { weekLabels } from "../lib/derive.ts"
 import * as Sample from "../sample/sample.ts"
 import { gallery, press } from "../stories/gallery.ts"
 import type { Message as GalleryMessage } from "../stories/gallery.ts"
@@ -168,7 +169,7 @@ export const DataDisplay: StoryObj = {
   name: "Data display",
   render: (_args, { globals }: Context) => {
     const appearance = appearanceOf(globals)
-    const values = Sample.data.habits[0]?.values ?? []
+    const values = Array.from({ length: 183 }, (_, day) => ((day * 7) % 10) / 10)
 
     return gallery(appearance, "data", (h) =>
       Columns(h, {
@@ -182,7 +183,7 @@ export const DataDisplay: StoryObj = {
                 children: [
                   HeatmapLane(h, { look: appearance.look, hue: hueVar("sky"), values, weeks: 4, elapsedInWeek: 1 }),
                   HeatmapLane(h, { look: appearance.look, hue: hueVar("sky"), values, weeks: 26, elapsedInWeek: 1 }),
-                  HeatmapAxis(h, { look: appearance.look, weekLabels: Sample.weekLabels, weeks: 26 }),
+                  HeatmapAxis(h, { look: appearance.look, weekLabels: weekLabels(Sample.today, 26), weeks: 26 }),
                   TrendChart(h, {
                     hue: colors.accent,
                     values: [0.4, 0.55, 0.5, 0.62, 0.7, 0.66, 0.78, 0.81],
@@ -190,7 +191,7 @@ export const DataDisplay: StoryObj = {
                   }),
                   BarChart(h, {
                     hue: colors.sage,
-                    values: Sample.data.steps.slice(-21),
+                    values: Array.from({ length: 21 }, (_, day) => 6000 + ((day * 1373) % 7000)),
                     max: 16000,
                     height: 90,
                     goal: 10000

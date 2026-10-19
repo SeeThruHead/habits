@@ -1,18 +1,9 @@
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Hue } from "../../domains/catalogue/model.ts"
+import { Appearance, Look, Mode, Palette, defaultAppearance } from "../../domains/identity/model.ts"
 import { colors, shape } from "./tokens.stylex.ts"
 
-export const Look = Schema.Literals(["soft", "crisp", "calm"])
-export type Look = typeof Look.Type
-
-export const Mode = Schema.Literals(["light", "dark"])
-export type Mode = typeof Mode.Type
-
-export const Palette = Schema.Literals(["linen", "ember", "tide", "moss", "dusk", "graphite", "bloom"])
-export type Palette = typeof Palette.Type
-
-export const Hue = Schema.Literals(["sage", "clay", "sky", "plum", "sand", "rose"])
-export type Hue = typeof Hue.Type
+export { Appearance, Hue, Look, Mode, Palette, defaultAppearance }
 
 export const hueVar = (hue: Hue): string => colors[hue]
 
@@ -377,11 +368,6 @@ const colorThemes = {
 } as const
 
 const shapeThemes = { soft, crisp, calm } as const
-
-export const Appearance = Schema.Struct({ look: Look, palette: Palette, mode: Mode })
-export type Appearance = typeof Appearance.Type
-
-export const defaultAppearance: Appearance = { look: "soft", palette: "linen", mode: "light" }
 
 export const appearanceThemes = (appearance: Appearance) =>
   [colorThemes[appearance.palette][appearance.mode], shapeThemes[appearance.look]] as const

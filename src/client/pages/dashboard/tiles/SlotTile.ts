@@ -5,7 +5,8 @@ import { TileHeader } from "../../../components/dashboard/Tile.ts"
 import { columnAverage } from "../../../lib/series.ts"
 import { hueVar } from "../../../theme/themes.ts"
 import { days, laneOf, scoreOf, slotLabels, slotProgress } from "../data.ts"
-import type { Slot, View } from "../data.ts"
+import type { Slot } from "../../../../domains/catalogue/model.ts"
+import type { View } from "../data.ts"
 
 export const SlotTile = <M>(h: HtmlBuilder<M>, view: View, slot: Slot): ReadonlyArray<Html> => {
   const habits = view.data.habits.filter((habit) => habit.slot === slot)

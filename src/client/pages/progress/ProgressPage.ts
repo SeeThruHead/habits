@@ -1,7 +1,4 @@
-import { Schema } from "effect"
-import type { Update } from "foldkit"
 import type { Html, HtmlBuilder } from "foldkit/html"
-import { defineMessageUnion } from "foldkit/message"
 import { defineView } from "foldkit/submodel"
 import { Segmented } from "../../components/controls/Segmented.ts"
 import { Disclosure, Divider, LaneBlock, LaneHeading } from "../../components/data/Collapsible.ts"
@@ -12,74 +9,70 @@ import { Caption, Headline, BigNumber } from "../../components/data/Stat.ts"
 import { Card } from "../../components/layout/Card.ts"
 import { PageHeader } from "../../components/layout/PageHeader.ts"
 import { Screen } from "../../components/layout/Screen.ts"
-import { Weeks, weekOptions } from "../../lib/range.ts"
-import { beforeLast, columnAverage, isWeekly, lastDays, percent, visibleDays } from "../../lib/series.ts"
-import { Hue, Look, hueVar } from "../../theme/themes.ts"
+import { weekOptions } from "../../lib/range.ts"
+import { weighted } from "../../lib/derive.ts"
+import type { CategoryId, HabitId } from "../../../kernel/Ids.ts"
+import { Message } from "./update.ts"
+import type { Model } from "./update.ts"
+import { beforeLast, isWeekly, lastDays, percent, visibleDays } from "../../lib/series.ts"
+import { hueVar } from "../../theme/themes.ts"
+import type { Hue, Look } from "../../theme/themes.ts"
 import { colors } from "../../theme/tokens.stylex.ts"
 
-export const HabitLane = Schema.Struct({ id: Schema.String, name: Schema.String, values: Schema.Array(Schema.Finite) })
-export type HabitLane = typeof HabitLane.Type
+export type HabitLane = {
+  readonly id: HabitId
+  readonly name: string
+  readonly weight: number
+  readonly values: ReadonlyArray<number>
+}
 
-export const CategoryLane = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  hue: Hue,
-  habits: Schema.Array(HabitLane)
-})
-export type CategoryLane = typeof CategoryLane.Type
+export type CategoryLane = {
+  readonly id: CategoryId
+  readonly name: string
+  readonly hue: Hue
+  readonly habits: ReadonlyArray<HabitLane>
+}
 
-export const Model = Schema.Struct({
-  look: Look,
-  weeks: Weeks,
-  weekLabels: Schema.Array(Schema.String),
-  elapsedInWeek: Schema.Finite,
-  categories: Schema.Array(CategoryLane),
-  expanded: Schema.Array(Schema.String)
-})
-export type Model = typeof Model.Type
+export type Props = {
+  readonly ui: Model
+  readonly look: Look
+  readonly weekLabels: ReadonlyArray<string>
+  readonly elapsedInWeek: number
+  readonly activeDays: number
+  readonly categories: ReadonlyArray<CategoryLane>
+}
 
-export const Message = defineMessageUnion({
-  ToggledCategory: { id: Schema.String },
-  ChoseWeeks: { weeks: Weeks }
-})
-export type Message = typeof Message.Type
+const categoryValues = (category: CategoryLane) => weighted(category.habits)
 
-const toggled = (expanded: ReadonlyArray<string>, id: string) =>
-  expanded.includes(id) ? expanded.filter((open) => open !== id) : [...expanded, id]
+const overallValues = (categories: ReadonlyArray<CategoryLane>) =>
+  weighted(categories.flatMap((category) => category.habits))
 
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    ToggledCategory: ({ id }) => ({ model: { ...model, expanded: toggled(model.expanded, id) } }),
-    ChoseWeeks: ({ weeks }) => ({ model: { ...model, weeks } })
-  })
-
-const categoryValues = (category: CategoryLane) => columnAverage(category.habits.map((habit) => habit.values))
-
-const overallValues = (categories: ReadonlyArray<CategoryLane>) => columnAverage(categories.map(categoryValues))
-
-const daysShown = (model: Model) => visibleDays(model.weeks, model.elapsedInWeek)
+const daysShown = (model: Props) => Math.min(visibleDays(model.ui.weeks, model.elapsedInWeek), model.activeDays)
 
 const scoreOf = (values: ReadonlyArray<number>, days: number) => String(percent(lastDays(values, days)))
 
-const laneOf = (model: Model, hue: string, values: ReadonlyArray<number>, big = false): HeatmapLaneProps => ({
+const laneOf = (model: Props, hue: string, values: ReadonlyArray<number>, big = false): HeatmapLaneProps => ({
   look: model.look,
   hue,
   values,
-  weeks: model.weeks,
+  weeks: model.ui.weeks,
   elapsedInWeek: model.elapsedInWeek,
   big
 })
 
-const caption = (model: Model, values: ReadonlyArray<number>): string => {
+const caption = (model: Props, values: ReadonlyArray<number>): string => {
   const days = daysShown(model)
-  const weekly = isWeekly(model.weeks) ? ". Each dot is a week." : ""
-  if (values.length < days * 2) return `over the last ${model.weeks} weeks${weekly}`
+  const weekly = isWeekly(model.ui.weeks) ? ". Each dot is a week." : ""
+  const window = visibleDays(model.ui.weeks, model.elapsedInWeek)
+  if (model.activeDays < window)
+    return `since you started, ${model.activeDays} ${model.activeDays === 1 ? "day" : "days"}${weekly}`
+  if (model.activeDays < window * 2) return `over the last ${model.ui.weeks} weeks${weekly}`
   const delta = percent(lastDays(values, days)) - percent(lastDays(beforeLast(values, days), days))
 
-  return `${delta >= 0 ? "+" : ""}${delta} vs the ${model.weeks} weeks before${weekly}`
+  return `${delta >= 0 ? "+" : ""}${delta} vs the ${model.ui.weeks} weeks before${weekly}`
 }
 
-const habitLane = (h: HtmlBuilder<Message>, model: Model, category: CategoryLane, habit: HabitLane): Html =>
+const habitLane = (h: HtmlBuilder<Message>, model: Props, category: CategoryLane, habit: HabitLane): Html =>
   LaneBlock(h, {
     nested: true,
     children: [
@@ -91,8 +84,8 @@ const habitLane = (h: HtmlBuilder<Message>, model: Model, category: CategoryLane
     ]
   })
 
-const categoryLane = (h: HtmlBuilder<Message>, model: Model, category: CategoryLane): ReadonlyArray<Html> => {
-  const open = model.expanded.includes(category.id)
+const categoryLane = (h: HtmlBuilder<Message>, model: Props, category: CategoryLane): ReadonlyArray<Html> => {
+  const open = model.ui.expanded.includes(category.id)
   const values = categoryValues(category)
 
   return [
@@ -114,7 +107,7 @@ const categoryLane = (h: HtmlBuilder<Message>, model: Model, category: CategoryL
   ]
 }
 
-export const page = (model: Model, h: HtmlBuilder<Message>): Html => {
+export const page = (model: Props, h: HtmlBuilder<Message>): Html => {
   const overall = overallValues(model.categories)
 
   return Screen(h, {
@@ -127,7 +120,7 @@ export const page = (model: Model, h: HtmlBuilder<Message>): Html => {
             look: model.look,
             label: "Range",
             options: weekOptions,
-            selected: model.weeks,
+            selected: model.ui.weeks,
             onChoose: (weeks) => Message.ChoseWeeks({ weeks })
           })
         ]
@@ -146,7 +139,7 @@ export const page = (model: Model, h: HtmlBuilder<Message>): Html => {
             children: [
               LaneHeading(h, { children: [Label(h, { text: "All habits" })] }),
               HeatmapLane(h, laneOf(model, colors.accent, overall, true)),
-              HeatmapAxis(h, { look: model.look, weekLabels: model.weekLabels, weeks: model.weeks })
+              HeatmapAxis(h, { look: model.look, weekLabels: model.weekLabels, weeks: model.ui.weeks })
             ]
           }),
           Divider(h),
@@ -157,4 +150,4 @@ export const page = (model: Model, h: HtmlBuilder<Message>): Html => {
   })
 }
 
-export const view = defineView<Model, Message>(page)
+export const view = defineView<Props, Message>(page)

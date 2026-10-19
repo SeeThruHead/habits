@@ -32,7 +32,7 @@ export type Chip<A> = { readonly value: A; readonly label: string; readonly colo
 export type ChipsProps<M, A> = {
   readonly label: string
   readonly options: ReadonlyArray<Chip<A>>
-  readonly selected: A
+  readonly selected: A | undefined
   readonly onChoose: (value: A) => M
 }
 

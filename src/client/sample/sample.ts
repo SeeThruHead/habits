@@ -1,17 +1,22 @@
-import { Option } from "effect"
-import type * as DeskApp from "../app/DeskApp.ts"
-import type * as PhoneApp from "../app/PhoneApp.ts"
-import type * as Dashboard from "../pages/dashboard/DashboardPage.ts"
-import type { Data } from "../pages/dashboard/data.ts"
-import type { Category, Habit } from "../pages/habits/habit.ts"
-import type * as Habits from "../pages/habits/HabitsPage.ts"
-import type * as Progress from "../pages/progress/ProgressPage.ts"
-import type * as Settings from "../pages/settings/SettingsPage.ts"
-import type * as Today from "../pages/today/TodayPage.ts"
-import { lastDays, percent } from "../lib/series.ts"
-import type { Weeks } from "../lib/range.ts"
-import { defaultAppearance } from "../theme/themes.ts"
-import type { Appearance, Look } from "../theme/themes.ts"
+import { DateTime } from "effect"
+import { CategoryName, HabitName, PerWeek, RestDays, Target, Unit, Weight } from "../../domains/catalogue/model.ts"
+import type { Category, Habit, HabitKind, Hue, Measure, Slot } from "../../domains/catalogue/model.ts"
+import { BoardName, TileKey, TileRef, defaultLayouts } from "../../domains/dashboards/model.ts"
+import type { Board } from "../../domains/dashboards/model.ts"
+import { ApiTokenName, DisplayName, Username, defaultPreferences } from "../../domains/identity/model.ts"
+import type { Appearance } from "../../domains/identity/model.ts"
+import { Count } from "../../domains/tracking/model.ts"
+import type { DayCount } from "../../domains/tracking/model.ts"
+import { Day, addDays } from "../../kernel/Day.ts"
+import { ApiTokenId, BoardId, CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
+import type { Data } from "../app/model.ts"
+
+export const today = Day.make("2026-10-18")
+
+const from = addDays(today, -182)
+
+const uuid = (prefix: string, index: number) =>
+  `01900000-0000-7000-8000-${prefix}${String(index).padStart(12 - prefix.length, "0")}`
 
 const noise = (seed: string, index: number): number => {
   const hashed = [...`${seed}:${index}`].reduce(
@@ -23,418 +28,171 @@ const noise = (seed: string, index: number): number => {
   return ((mixed ^ (mixed >>> 13)) >>> 0) / 4294967296
 }
 
-const elapsedDays = 25 * 7 + 1
+const category = (index: number, name: string, hue: Hue): Category => ({
+  id: CategoryId.make(uuid("c", index)),
+  name: CategoryName.make(name),
+  hue
+})
 
-type Shape = Habit & {
+export const categories: ReadonlyArray<Category> = [
+  category(1, "Fitness", "sage"),
+  category(2, "Health", "sky"),
+  category(3, "Reading", "clay"),
+  category(4, "Learning", "plum"),
+  category(5, "Cleaning", "sand")
+]
+
+type Spec = {
+  readonly name: string
+  readonly category: number
+  readonly slot: Slot
   readonly chance: number
-  readonly partial?: boolean
-  readonly every?: number
+  readonly kind?: HabitKind
+  readonly measure?: Measure
+  readonly target?: number
+  readonly unit?: string
+  readonly perWeek?: number
+  readonly restDays?: number
+  readonly weight?: number
+  readonly streak?: boolean
   readonly fading?: boolean
 }
 
-const habit = (
-  fields: Partial<Shape> & Pick<Shape, "id" | "name" | "category" | "hue" | "slot" | "chance">
-): Shape => ({
-  kind: "do",
-  measure: "check",
-  target: 1,
-  unit: "",
-  perWeek: 7,
-  restDays: 0,
-  weight: 1,
-  streak: false,
-  rate: 0,
-  ...fields
-})
-
-const categories: ReadonlyArray<Category> = [
-  { id: "fitness", name: "Fitness", hue: "sage" },
-  { id: "health", name: "Health", hue: "sky" },
-  { id: "reading", name: "Reading", hue: "clay" },
-  { id: "learning", name: "Learning", hue: "plum" },
-  { id: "cleaning", name: "Cleaning", hue: "sand" }
-]
-
-const shapes: ReadonlyArray<Shape> = [
-  habit({
-    id: "meditate",
-    name: "Meditate",
-    category: "health",
-    hue: "sky",
-    slot: "morning",
-    chance: 0.86,
-    streak: true
-  }),
-  habit({ id: "vitamins", name: "Vitamins", category: "health", hue: "sky", slot: "morning", chance: 0.92 }),
-  habit({
-    id: "stretch",
-    name: "Stretch",
-    category: "fitness",
-    hue: "sage",
-    slot: "morning",
-    chance: 0.62,
-    fading: true
-  }),
-  habit({
-    id: "steps",
+const specs: ReadonlyArray<Spec> = [
+  { name: "Meditate", category: 2, slot: "morning", chance: 0.86, streak: true },
+  { name: "Vitamins", category: 2, slot: "morning", chance: 0.92 },
+  { name: "Stretch", category: 1, slot: "morning", chance: 0.62, fading: true },
+  {
     name: "10,000 steps",
-    category: "fitness",
-    hue: "sage",
+    category: 1,
     slot: "afternoon",
-    chance: 0.72,
-    partial: true,
+    chance: 0.75,
     measure: "health",
     target: 10000,
     unit: "steps",
     weight: 2
-  }),
-  habit({
-    id: "water",
-    name: "Water",
-    category: "health",
-    hue: "sky",
-    slot: "afternoon",
-    chance: 0.8,
-    partial: true,
-    measure: "count",
-    target: 8,
-    unit: "cups"
-  }),
-  habit({
-    id: "gym",
-    name: "Gym",
-    category: "fitness",
-    hue: "sage",
-    slot: "evening",
-    chance: 0.8,
-    every: 2,
-    perWeek: 3,
-    restDays: 1,
-    weight: 2
-  }),
-  habit({
-    id: "read",
-    name: "Read 20 minutes",
-    category: "reading",
-    hue: "clay",
-    slot: "evening",
-    chance: 0.74,
-    streak: true
-  }),
-  habit({
-    id: "japanese",
-    name: "Japanese",
-    category: "learning",
-    hue: "plum",
-    slot: "evening",
-    chance: 0.3,
-    fading: true
-  }),
-  habit({ id: "kitchen", name: "Tidy kitchen", category: "cleaning", hue: "sand", slot: "evening", chance: 0.66 }),
-  habit({
-    id: "laundry",
-    name: "Laundry",
-    category: "cleaning",
-    hue: "sand",
-    slot: "anytime",
-    chance: 0.9,
-    every: 7,
-    perWeek: 1
-  }),
-  habit({
-    id: "sugar",
-    name: "No sugar",
-    category: "health",
-    hue: "clay",
-    slot: "anytime",
-    chance: 0.22,
-    kind: "avoid"
-  }),
-  habit({
-    id: "doomscroll",
-    name: "Doomscrolling",
-    category: "learning",
-    hue: "plum",
-    slot: "anytime",
-    chance: 0.4,
-    kind: "avoid",
-    fading: true
-  })
+  },
+  { name: "Water", category: 2, slot: "afternoon", chance: 0.8, measure: "count", target: 8, unit: "cups" },
+  { name: "Gym", category: 1, slot: "evening", chance: 0.8, perWeek: 3, restDays: 1, weight: 2 },
+  { name: "Read 20 minutes", category: 3, slot: "evening", chance: 0.74, streak: true },
+  { name: "Japanese", category: 4, slot: "evening", chance: 0.3, fading: true },
+  { name: "Tidy kitchen", category: 5, slot: "evening", chance: 0.66 },
+  { name: "Laundry", category: 5, slot: "anytime", chance: 0.14, perWeek: 1 },
+  { name: "No sugar", category: 2, slot: "anytime", chance: 0.22, kind: "avoid" },
+  { name: "Doomscrolling", category: 4, slot: "anytime", chance: 0.4, kind: "avoid", fading: true }
 ]
 
-const valuesOf = (shape: Shape): ReadonlyArray<number> =>
-  Array.from({ length: elapsedDays }, (_, day) => {
-    const progress = day / elapsedDays
-    const drift = shape.fading === true ? 1.15 - progress * 0.55 : Math.min(1, 0.6 + progress)
-    const roll = noise(shape.id, day)
-    if (shape.every !== undefined) return day % shape.every === 0 && roll < shape.chance + 0.15 ? 1 : 0
-    if (roll > shape.chance * drift) return 0
-    if (shape.partial === true) return Math.round((0.4 + noise(`${shape.id}+`, day) * 0.6) * 4) / 4
+const habitOf = (spec: Spec, index: number): Habit => {
+  const owner = categories[spec.category - 1] ?? categories[0]
 
-    return 1
-  })
-
-const values = new Map(shapes.map((shape) => [shape.id, valuesOf(shape)]))
-
-const series = (id: string): ReadonlyArray<number> => values.get(id) ?? []
-
-const trailingRun = (list: ReadonlyArray<number>): number => {
-  const firstMiss = list.toReversed().findIndex((value) => value < 1)
-
-  return firstMiss === -1 ? list.length : firstMiss
-}
-
-export const weekLabels: ReadonlyArray<string> = [
-  "Apr 26",
-  "May 3",
-  "May 10",
-  "May 17",
-  "May 24",
-  "May 31",
-  "Jun 7",
-  "Jun 14",
-  "Jun 21",
-  "Jun 28",
-  "Jul 5",
-  "Jul 12",
-  "Jul 19",
-  "Jul 26",
-  "Aug 2",
-  "Aug 9",
-  "Aug 16",
-  "Aug 23",
-  "Aug 30",
-  "Sep 6",
-  "Sep 13",
-  "Sep 20",
-  "Sep 27",
-  "Oct 4",
-  "Oct 11",
-  "Oct 18"
-]
-
-const todayRow = (shape: Shape, value: number, note: string): Today.Row => ({
-  id: shape.id,
-  name: shape.name,
-  hue: shape.hue,
-  kind: shape.kind === "avoid" ? "avoid" : rowKind(shape),
-  slot: shape.slot,
-  value,
-  target: shape.kind === "avoid" ? 0 : shape.target,
-  unit: shape.unit,
-  note,
-  resting: shape.id === "gym"
-})
-
-const rowKind = (shape: Shape): Today.RowKind => {
-  if (shape.measure === "health") return "measured"
-  if (shape.measure === "count") return "count"
-
-  return "check"
-}
-
-const todayValues: { readonly [id: string]: readonly [number, string] } = {
-  meditate: [1, "12-day streak"],
-  vitamins: [1, ""],
-  stretch: [0, ""],
-  steps: [6240, "From Apple Health"],
-  water: [3, ""],
-  gym: [0, "Rest day · 2 of 3 this week"],
-  read: [0, "5-day streak"],
-  japanese: [0, ""],
-  kitchen: [0, ""],
-  laundry: [0, "Once a week · due by Saturday"],
-  sugar: [0, ""],
-  doomscroll: [1, ""]
-}
-
-export const rows: ReadonlyArray<Today.Row> = shapes.map((shape) => {
-  const [value, note] = todayValues[shape.id] ?? [0, ""]
-
-  return todayRow(shape, value, note)
-})
-
-export const doneRows: ReadonlyArray<Today.Row> = rows.map((row) => ({
-  ...row,
-  value: row.kind === "avoid" ? 0 : row.target
-}))
-
-export const today = (look: Look, sampleRows: ReadonlyArray<Today.Row> = rows): Today.Model => ({
-  look,
-  weekday: "Sunday",
-  date: "October 18",
-  rows: sampleRows,
-  press: Option.none()
-})
-
-export const progress = (look: Look, weeks: Weeks, expanded: ReadonlyArray<string>): Progress.Model => ({
-  look,
-  weeks,
-  weekLabels,
-  elapsedInWeek: 1,
-  expanded,
-  categories: categories.map((category) => ({
-    id: category.id,
-    name: category.name,
-    hue: category.hue,
-    habits: shapes
-      .filter((shape) => shape.category === category.id && shape.kind === "do")
-      .map((shape) => ({ id: shape.id, name: shape.name, values: series(shape.id) }))
-  }))
-})
-
-const toHabit = (shape: Shape): Habit => ({
-  id: shape.id,
-  name: shape.name,
-  category: shape.category,
-  hue: shape.hue,
-  kind: shape.kind,
-  measure: shape.measure,
-  target: shape.target,
-  unit: shape.unit,
-  perWeek: shape.perWeek,
-  restDays: shape.restDays,
-  slot: shape.slot,
-  weight: shape.weight,
-  streak: shape.streak,
-  rate: percent(lastDays(series(shape.id), 28)) / 100
-})
-
-export const habits = (look: Look): Habits.Model => ({
-  look,
-  categories,
-  habits: shapes.map(toHabit),
-  draft: Option.none()
-})
-
-export const settings = (appearance: Appearance = defaultAppearance): Settings.Model => ({
-  appearance,
-  cutoffHour: 2,
-  timeZone: "America/Toronto",
-  away: false,
-  awayShare: 20,
-  skipsLeft: 2,
-  reminders: [
-    { slot: "morning", on: true, minutes: 480 },
-    { slot: "afternoon", on: false, minutes: 780 },
-    { slot: "evening", on: true, minutes: 1230 }
-  ],
-  healthConnected: true,
-  tokens: [
-    { name: "Claude Code", lastUsed: "today" },
-    { name: "Claude Desktop", lastUsed: "3 days ago" }
-  ]
-})
-
-const steps: ReadonlyArray<number> = series("steps").map((value, day) =>
-  Math.round(value * 10400 + noise("steps-raw", day) * 2600 + (value === 0 ? 2200 : 0))
-)
-
-export const data: Data = {
-  habits: shapes.map((shape) => ({
-    id: shape.id,
-    name: shape.name,
-    category: shape.category,
-    hue: shape.hue,
-    slot: shape.slot,
-    kind: shape.kind,
-    values: series(shape.id),
-    streak: shape.kind === "do" ? trailingRun(series(shape.id).slice(0, -1)) : 0,
-    perWeek: shape.perWeek,
-    doneThisWeek: (series(shape.id).at(-1) ?? 0) >= 1 ? 1 : 0,
-    doneToday: (todayValues[shape.id]?.[0] ?? 0) >= shape.target
-  })),
-  categories,
-  groups: [
-    {
-      id: "morning-routine",
-      name: "Morning routine",
-      rule: "All three before noon counts as a full day.",
-      hue: "sky",
-      members: ["meditate", "vitamins", "stretch"]
-    },
-    {
-      id: "body",
-      name: "Body",
-      rule: "Move every day. Any one of these counts.",
-      hue: "sage",
-      members: ["steps", "gym", "stretch"]
-    },
-    {
-      id: "home",
-      name: "Home reset",
-      rule: "Kitchen every evening, laundry once a week.",
-      hue: "sand",
-      members: ["kitchen", "laundry"]
-    }
-  ],
-  steps,
-  weekLabels,
-  elapsedInWeek: 1,
-  dateLabel: "Sunday, October 18"
-}
-
-export const boards: ReadonlyArray<Dashboard.Board> = [
-  {
-    id: "overview",
-    name: "Overview",
-    tiles: [
-      { id: "score", kind: "score", span: 8, ref: "" },
-      { id: "today", kind: "today", span: 4, ref: "" },
-      { id: "lanes", kind: "lanes", span: 8, ref: "" },
-      { id: "attention", kind: "attention", span: 4, ref: "" },
-      { id: "steps", kind: "steps", span: 6, ref: "" },
-      { id: "slips", kind: "slips", span: 6, ref: "" },
-      { id: "streaks", kind: "streaks", span: 6, ref: "" },
-      { id: "targets", kind: "targets", span: 6, ref: "" }
-    ]
-  },
-  {
-    id: "time",
-    name: "By time of day",
-    tiles: [
-      { id: "morning", kind: "slot", span: 4, ref: "morning" },
-      { id: "afternoon", kind: "slot", span: 4, ref: "afternoon" },
-      { id: "evening", kind: "slot", span: 4, ref: "evening" },
-      { id: "today", kind: "today", span: 4, ref: "" },
-      { id: "lanes", kind: "lanes", span: 8, ref: "" }
-    ]
-  },
-  {
-    id: "groups",
-    name: "By group",
-    tiles: [
-      { id: "morning-routine", kind: "group", span: 4, ref: "morning-routine" },
-      { id: "body", kind: "group", span: 4, ref: "body" },
-      { id: "home", kind: "group", span: 4, ref: "home" },
-      { id: "score", kind: "score", span: 8, ref: "" },
-      { id: "attention", kind: "attention", span: 4, ref: "" }
-    ]
+  return {
+    id: HabitId.make(uuid("a", index + 1)),
+    categoryId: owner?.id ?? CategoryId.make(uuid("c", 1)),
+    name: HabitName.make(spec.name),
+    kind: spec.kind ?? "do",
+    measure: spec.measure ?? "check",
+    target: Target.make(spec.target ?? 1),
+    unit: Unit.make(spec.unit ?? ""),
+    perWeek: PerWeek.make(spec.perWeek ?? 7),
+    restDays: RestDays.make(spec.restDays ?? 0),
+    slot: spec.slot,
+    weight: Weight.make(spec.weight ?? 1),
+    streak: spec.streak ?? false,
+    hue: owner?.hue ?? "sage",
+    archived: false
   }
+}
+
+export const habits: ReadonlyArray<Habit> = specs.map(habitOf)
+
+const countFor = (spec: Spec, habit: Habit, offset: number): number => {
+  const progress = offset / 182
+  const drift = spec.fading === true ? 1.15 - progress * 0.55 : Math.min(1, 0.6 + progress)
+  const roll = noise(habit.name, offset)
+  if (roll > spec.chance * drift) return 0
+  if (habit.measure === "health") return Math.round((0.55 + noise(`${habit.name}+`, offset) * 0.7) * habit.target)
+  if (habit.measure === "count") return Math.max(1, Math.round(noise(`${habit.name}+`, offset) * habit.target))
+
+  return 1
+}
+
+const todayOverrides: { readonly [name: string]: number } = {
+  Meditate: 1,
+  Vitamins: 1,
+  Stretch: 0,
+  "10,000 steps": 6240,
+  Water: 3,
+  Gym: 0,
+  "Read 20 minutes": 0,
+  Japanese: 0,
+  "Tidy kitchen": 0,
+  Laundry: 0,
+  "No sugar": 0,
+  Doomscrolling: 1
+}
+
+const pastCount = (index: number, habit: Habit, offset: number): number => {
+  const spec = specs[index]
+
+  return spec === undefined ? 0 : countFor(spec, habit, offset)
+}
+
+const countsOf = (todayCounts: (habit: Habit) => number): ReadonlyArray<DayCount> =>
+  habits.flatMap((habit, index) =>
+    Array.from({ length: 183 }, (_, offset) => {
+      const day = addDays(from, offset)
+      const count = day === today ? todayCounts(habit) : pastCount(index, habit, offset)
+
+      return count === 0 ? [] : [{ habitId: habit.id, day, count: Count.make(count) }]
+    }).flat()
+  )
+
+const board = (index: number, layout: (typeof defaultLayouts)[number]): Board => ({
+  id: BoardId.make(uuid("b", index)),
+  ...layout
+})
+
+export const boards: ReadonlyArray<Board> = [
+  ...defaultLayouts.map((layout, index) => board(index + 1, layout)),
+  board(3, {
+    name: BoardName.make("Evenings"),
+    tiles: [
+      { key: TileKey.make("evening"), kind: "slot", span: 6, ref: TileRef.make("evening") },
+      { key: TileKey.make("slips"), kind: "slips", span: 6, ref: TileRef.make("") }
+    ]
+  })
 ]
 
-export const dashboard = (look: Look, board = "overview"): Dashboard.Model => ({
-  look,
-  weeks: 12,
-  boards,
-  board,
-  editing: false,
-  adding: false,
-  data
+export const data = (
+  appearance: Appearance = defaultPreferences.appearance,
+  todayCounts: (habit: Habit) => number = (habit) => todayOverrides[habit.name] ?? 0
+): Data => ({
+  profile: {
+    profile: {
+      userId: UserId.make(uuid("e", 1)),
+      displayName: DisplayName.make("Shane"),
+      username: Username.make("shane"),
+      preferences: { ...defaultPreferences, appearance }
+    },
+    today,
+    tokens: [
+      {
+        id: ApiTokenId.make(uuid("d", 1)),
+        name: ApiTokenName.make("Claude Code"),
+        createdAt: DateTime.makeUnsafe("2026-10-01T12:00:00Z")
+      }
+    ]
+  },
+  catalogue: { categories, habits },
+  counts: { today, from, to: today, counts: countsOf(todayCounts) },
+  boards
 })
 
-export const phoneApp = (appearance: Appearance): PhoneApp.Model => ({
-  tab: "today",
-  today: today(appearance.look),
-  progress: progress(appearance.look, 4, []),
-  habits: habits(appearance.look),
-  settings: settings(appearance)
-})
+export const allDone = (appearance: Appearance) =>
+  data(appearance, (habit) => (habit.kind === "avoid" ? 0 : habit.target))
 
-export const deskApp = (appearance: Appearance, board = "overview"): DeskApp.Model => ({
-  page: "board",
-  today: today(appearance.look),
-  dashboard: dashboard(appearance.look, board),
-  habits: habits(appearance.look),
-  settings: settings(appearance)
+export const empty = (appearance: Appearance): Data => ({
+  ...data(appearance),
+  catalogue: { categories: [], habits: [] },
+  counts: { today, from, to: today, counts: [] }
 })

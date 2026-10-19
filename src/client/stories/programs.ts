@@ -1,87 +1,169 @@
-import * as DeskApp from "../app/DeskApp.ts"
-import * as PhoneApp from "../app/PhoneApp.ts"
-import * as Dashboard from "../pages/dashboard/DashboardPage.ts"
-import * as Habits from "../pages/habits/HabitsPage.ts"
-import * as Progress from "../pages/progress/ProgressPage.ts"
-import * as Settings from "../pages/settings/SettingsPage.ts"
-import * as Today from "../pages/today/TodayPage.ts"
+import { Option } from "effect"
+import type { Html, HtmlBuilder } from "foldkit/html"
+import { ready } from "../app/model.ts"
+import type { Data, Ready } from "../app/model.ts"
+import { calendar, dashboardData, progressLanes, recentRates, todayHeader, todayRows } from "../app/selectors.ts"
+import * as AuthPage from "../pages/auth/AuthPage.ts"
+import * as AuthUpdate from "../pages/auth/update.ts"
+import * as DashboardPage from "../pages/dashboard/DashboardPage.ts"
+import * as DashboardUpdate from "../pages/dashboard/update.ts"
+import * as HabitsPage from "../pages/habits/HabitsPage.ts"
+import * as HabitsUpdate from "../pages/habits/update.ts"
+import * as ProgressPage from "../pages/progress/ProgressPage.ts"
+import * as ProgressUpdate from "../pages/progress/update.ts"
+import * as SettingsPage from "../pages/settings/SettingsPage.ts"
+import * as SettingsUpdate from "../pages/settings/update.ts"
+import * as TodayPage from "../pages/today/TodayPage.ts"
+import * as TodayUpdate from "../pages/today/update.ts"
 import * as Sample from "../sample/sample.ts"
-import type { Weeks } from "../lib/range.ts"
 import type { Appearance } from "../theme/themes.ts"
 import { mount } from "./mount.ts"
 import type { Frame } from "./mount.ts"
 
-export const today = (appearance: Appearance, frame: Frame = "phone", rows = Sample.rows) =>
-  mount(
-    { Model: Today.Model, model: Sample.today(appearance.look, rows), update: Today.update, view: Today.page },
+const selectorData = (data: Data) => ({
+  preferences: data.profile.profile.preferences,
+  categories: data.catalogue.categories,
+  habits: data.catalogue.habits,
+  counts: data.counts
+})
+
+const id = (appearance: Appearance, name: string) =>
+  `${name}-${appearance.look}-${appearance.palette}-${appearance.mode}`
+
+export const today = (appearance: Appearance, frame: Frame = "phone", data = Sample.data(appearance)) =>
+  mount<TodayUpdate.Model, TodayUpdate.Message>(
+    {
+      Model: TodayUpdate.Model,
+      model: TodayUpdate.initial,
+      update: (model, message) => {
+        const next = TodayUpdate.update(model, message)
+
+        return { model: next.model, commands: next.commands ?? [] }
+      },
+      view: (ui, h) =>
+        TodayPage.page(
+          { ui, look: appearance.look, ...todayHeader(selectorData(data)), rows: todayRows(selectorData(data)) },
+          h
+        )
+    },
     appearance,
     frame,
-    `today-${rows === Sample.rows ? "sample" : "done"}`
+    id(appearance, `today-${data.catalogue.habits.length}`)
   )
 
-export const progress = (appearance: Appearance, weeks: Weeks, expanded: ReadonlyArray<string>) =>
-  mount(
+export const progress = (appearance: Appearance, ui: ProgressUpdate.Model) => {
+  const data = Sample.data(appearance)
+
+  return mount<ProgressUpdate.Model, ProgressUpdate.Message>(
     {
-      Model: Progress.Model,
-      model: Sample.progress(appearance.look, weeks, expanded),
-      update: Progress.update,
-      view: Progress.page
+      Model: ProgressUpdate.Model,
+      model: ui,
+      update: ProgressUpdate.update,
+      view: (state, h) =>
+        ProgressPage.page(
+          {
+            ui: state,
+            look: appearance.look,
+            ...calendar(selectorData(data)),
+            categories: progressLanes(selectorData(data))
+          },
+          h
+        )
     },
     appearance,
     "phone",
-    `progress-${weeks}`
-  )
-
-export const habits = (appearance: Appearance, frame: "phone" | "wide", editing: boolean) => {
-  const base = Sample.habits(appearance.look)
-  const model = editing ? Habits.update(base, Habits.Message.OpenedHabit({ id: "gym" })).model : base
-
-  return mount(
-    { Model: Habits.Model, model, update: Habits.update, view: frame === "phone" ? Habits.page : Habits.deskPage },
-    appearance,
-    frame === "phone" ? "phone" : "panel",
-    `habits-${frame}-${editing ? "edit" : "list"}`
+    id(appearance, `progress-${ui.weeks}`)
   )
 }
 
-export const settings = (appearance: Appearance, frame: "phone" | "wide") =>
-  mount(
+const habitsProps = (data: Data, appearance: Appearance, ui: HabitsUpdate.Model) => ({
+  ui,
+  look: appearance.look,
+  categories: data.catalogue.categories,
+  habits: data.catalogue.habits,
+  rates: recentRates(selectorData(data))
+})
+
+export const habits = (
+  appearance: Appearance,
+  frame: "phone" | "wide",
+  ui: HabitsUpdate.Model,
+  data = Sample.data(appearance)
+) =>
+  mount<HabitsUpdate.Model, HabitsUpdate.Message>(
     {
-      Model: Settings.Model,
-      model: Sample.settings(appearance),
-      update: Settings.update,
-      view: frame === "phone" ? Settings.page : Settings.deskPage
+      Model: HabitsUpdate.Model,
+      model: ui,
+      update: (model, message) => ({ model: HabitsUpdate.update(model, message, data.catalogue).model }),
+      view: (state, h) =>
+        (frame === "phone" ? HabitsPage.page : HabitsPage.deskPage)(habitsProps(data, appearance, state), h)
     },
     appearance,
     frame === "phone" ? "phone" : "panel",
-    `settings-${frame}`
+    id(appearance, `habits-${frame}`)
   )
 
-export const dashboard = (appearance: Appearance, board: string, editing: boolean) =>
-  mount(
+export const settings = (appearance: Appearance, frame: "phone" | "wide") => {
+  const data = Sample.data(appearance)
+
+  return mount<SettingsUpdate.Model, SettingsUpdate.Message>(
     {
-      Model: Dashboard.Model,
-      model: { ...Sample.dashboard(appearance.look, board), editing },
-      update: Dashboard.update,
-      view: Dashboard.page
+      Model: SettingsUpdate.Model,
+      model: SettingsUpdate.initial,
+      update: (model, message) => ({
+        model: SettingsUpdate.update(model, message, data.profile.profile.preferences).model
+      }),
+      view: (ui, h) =>
+        (frame === "phone" ? SettingsPage.page : SettingsPage.deskPage)(
+          {
+            ui,
+            preferences: data.profile.profile.preferences,
+            tokens: data.profile.tokens,
+            displayName: data.profile.profile.displayName,
+            username: data.profile.profile.username,
+            origin: "https://habits.example"
+          },
+          h
+        )
+    },
+    appearance,
+    frame === "phone" ? "phone" : "panel",
+    id(appearance, `settings-${frame}`)
+  )
+}
+
+export const dashboard = (appearance: Appearance, boardIndex: number, editing: boolean) => {
+  const data = Sample.data(appearance)
+  const board = data.boards[boardIndex] ?? data.boards[0]
+  const session: Ready = ready(data, true)
+
+  return mount<DashboardUpdate.Model, DashboardUpdate.Message>(
+    {
+      Model: DashboardUpdate.Model,
+      model: { ...DashboardUpdate.initial, editing },
+      update: (model, message) => ({
+        model: board === undefined ? model : DashboardUpdate.update(model, message, board).model
+      }),
+      view: (ui, h): Html =>
+        board === undefined
+          ? h.div([], [])
+          : DashboardPage.page({ ui, look: appearance.look, board, data: dashboardData(selectorData(session.data)) }, h)
     },
     appearance,
     "panel",
-    `dashboard-${board}-${editing ? "edit" : "view"}`
+    id(appearance, `dashboard-${boardIndex}-${editing}`)
   )
+}
 
-export const phoneApp = (appearance: Appearance, frame: Frame = "phone") =>
-  mount(
-    { Model: PhoneApp.Model, model: Sample.phoneApp(appearance), update: PhoneApp.update, view: PhoneApp.view },
+export const auth = (appearance: Appearance, mode: AuthUpdate.Mode, error: string | null) =>
+  mount<AuthUpdate.Model, AuthUpdate.Message>(
+    {
+      Model: AuthUpdate.Model,
+      model: { ...AuthUpdate.initial, mode, error: Option.fromNullishOr(error) },
+      update: (model, message) => ({ model: AuthUpdate.update(model, message).model }),
+      view: (ui, h: HtmlBuilder<AuthUpdate.Message>) => AuthPage.page({ ui, look: appearance.look }, h)
+    },
     appearance,
-    frame,
-    "phone-app"
-  )
-
-export const deskApp = (appearance: Appearance, board = "overview") =>
-  mount(
-    { Model: DeskApp.Model, model: Sample.deskApp(appearance, board), update: DeskApp.update, view: DeskApp.view },
-    appearance,
-    "wide",
-    `desk-app-${board}`
+    "phone",
+    id(appearance, `auth-${mode}`)
   )

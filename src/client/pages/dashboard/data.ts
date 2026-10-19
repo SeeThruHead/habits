@@ -1,48 +1,37 @@
-import { Schema } from "effect"
+import type { Hue, Slot } from "../../../domains/catalogue/model.ts"
+import type { CategoryId, HabitId } from "../../../kernel/Ids.ts"
 import type { Weeks } from "../../lib/range.ts"
 import { beforeLast, columnAverage, lastDays, percent, visibleDays } from "../../lib/series.ts"
-import { Hue, Look } from "../../theme/themes.ts"
+import type { Look } from "../../theme/themes.ts"
 
-export const Slot = Schema.Literals(["morning", "afternoon", "evening", "anytime"])
-export type Slot = typeof Slot.Type
+export type DashHabit = {
+  readonly id: HabitId
+  readonly name: string
+  readonly category: CategoryId
+  readonly hue: Hue
+  readonly slot: Slot
+  readonly kind: "do" | "avoid"
+  readonly weight: number
+  readonly values: ReadonlyArray<number>
+  readonly slips: ReadonlyArray<number>
+  readonly streak: number
+  readonly perWeek: number
+  readonly doneThisWeek: number
+  readonly doneToday: boolean
+}
 
-export const DashHabit = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  category: Schema.String,
-  hue: Hue,
-  slot: Slot,
-  kind: Schema.Literals(["do", "avoid"]),
-  values: Schema.Array(Schema.Finite),
-  streak: Schema.Finite,
-  perWeek: Schema.Finite,
-  doneThisWeek: Schema.Finite,
-  doneToday: Schema.Boolean
-})
-export type DashHabit = typeof DashHabit.Type
+export type DashCategory = { readonly id: CategoryId; readonly name: string; readonly hue: Hue }
 
-export const DashCategory = Schema.Struct({ id: Schema.String, name: Schema.String, hue: Hue })
-export type DashCategory = typeof DashCategory.Type
-
-export const Group = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  rule: Schema.String,
-  hue: Hue,
-  members: Schema.Array(Schema.String)
-})
-export type Group = typeof Group.Type
-
-export const Data = Schema.Struct({
-  habits: Schema.Array(DashHabit),
-  categories: Schema.Array(DashCategory),
-  groups: Schema.Array(Group),
-  steps: Schema.Array(Schema.Finite),
-  weekLabels: Schema.Array(Schema.String),
-  elapsedInWeek: Schema.Finite,
-  dateLabel: Schema.String
-})
-export type Data = typeof Data.Type
+export type Data = {
+  readonly habits: ReadonlyArray<DashHabit>
+  readonly categories: ReadonlyArray<DashCategory>
+  readonly steps: ReadonlyArray<number>
+  readonly stepGoal: number
+  readonly weekLabels: ReadonlyArray<string>
+  readonly elapsedInWeek: number
+  readonly activeDays: number
+  readonly dateLabel: string
+}
 
 export type View = { readonly look: Look; readonly weeks: Weeks; readonly data: Data }
 
@@ -55,6 +44,12 @@ export const slotLabels: { readonly [slot in Slot]: string } = {
 
 export const days = (view: View) => visibleDays(view.weeks, view.data.elapsedInWeek)
 
+export const scoredDays = (view: View) => Math.min(days(view), view.data.activeDays)
+
+export const hasPrevious = (view: View) => view.data.activeDays >= days(view) * 2
+
+export const settledFor = 14
+
 export const scoreOf = (values: ReadonlyArray<number>, count: number) => percent(lastDays(values, count))
 
 export const previousScore = (values: ReadonlyArray<number>, count: number) =>
@@ -62,14 +57,13 @@ export const previousScore = (values: ReadonlyArray<number>, count: number) =>
 
 export const doHabits = (data: Data) => data.habits.filter((habit) => habit.kind === "do")
 
-export const overall = (data: Data) => columnAverage(doHabits(data).map((habit) => habit.values))
+const weightedValues = (habits: ReadonlyArray<DashHabit>) =>
+  columnAverage(habits.flatMap((habit) => Array.from({ length: habit.weight }, () => habit.values)))
 
-export const categoryValues = (data: Data, id: string) =>
-  columnAverage(
-    doHabits(data)
-      .filter((habit) => habit.category === id)
-      .map((habit) => habit.values)
-  )
+export const overall = (data: Data) => weightedValues(doHabits(data))
+
+export const categoryValues = (data: Data, id: CategoryId) =>
+  weightedValues(doHabits(data).filter((habit) => habit.category === id))
 
 export const slotProgress = (data: Data, slot: Slot) => {
   const habits = doHabits(data).filter((habit) => habit.slot === slot)

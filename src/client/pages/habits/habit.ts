@@ -1,35 +1,4 @@
-import { Schema } from "effect"
-import { Hue } from "../../theme/themes.ts"
-
-export const Slot = Schema.Literals(["morning", "afternoon", "evening", "anytime"])
-export type Slot = typeof Slot.Type
-
-export const Kind = Schema.Literals(["do", "avoid"])
-export type Kind = typeof Kind.Type
-
-export const Measure = Schema.Literals(["check", "count", "health"])
-export type Measure = typeof Measure.Type
-
-export const Category = Schema.Struct({ id: Schema.String, name: Schema.String, hue: Hue })
-export type Category = typeof Category.Type
-
-export const Habit = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  category: Schema.String,
-  hue: Hue,
-  kind: Kind,
-  measure: Measure,
-  target: Schema.Finite,
-  unit: Schema.String,
-  perWeek: Schema.Finite,
-  restDays: Schema.Finite,
-  slot: Slot,
-  weight: Schema.Finite,
-  streak: Schema.Boolean,
-  rate: Schema.Finite
-})
-export type Habit = typeof Habit.Type
+import type { Habit, Slot } from "../../../domains/catalogue/model.ts"
 
 export const slotLabels: { readonly [slot in Slot]: string } = {
   morning: "Morning",
@@ -48,7 +17,11 @@ const amount = (habit: Habit): string => {
   return ""
 }
 
+const rest = (habit: Habit): string => {
+  if (habit.restDays === 0) return ""
+
+  return habit.restDays === 1 ? "1 rest day" : `${habit.restDays} rest days`
+}
+
 export const summary = (habit: Habit): string =>
-  [amount(habit), habit.kind === "avoid" ? "" : often(habit), habit.restDays > 0 ? `${habit.restDays} rest day` : ""]
-    .filter((part) => part !== "")
-    .join(" · ")
+  [amount(habit), habit.kind === "avoid" ? "" : often(habit), rest(habit)].filter((part) => part !== "").join(" · ")

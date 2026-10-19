@@ -1,7 +1,11 @@
-node_modules
-dist
-coverage
+.data
+.data-try/
+.data*/
+.env
 *.db
 *.db-*
-.env
-.data
+coverage
+coverage/
+dist
+dist/
+node_modules
