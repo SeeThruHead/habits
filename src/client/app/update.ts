@@ -1,6 +1,7 @@
 import { Option } from "effect"
 import type { Update } from "foldkit"
 import * as Command from "foldkit/command"
+import type { OtlpExporter } from "effect/observability"
 import type { Board } from "../../domains/dashboards/model.ts"
 import { dailyLimit } from "../../domains/catalogue/model.ts"
 import { applyPatch } from "../../domains/identity/model.ts"
@@ -19,9 +20,12 @@ import { Message } from "./messages.ts"
 import { isWide, ready } from "./model.ts"
 import type { Data, Model, Ready } from "./model.ts"
 
-export type Return = Update.Return<Model, Message, ApiClient | AuthClient>
+export type Return = Update.Return<Model, Message, ApiClient | AuthClient | OtlpExporter.Flusher>
 
-type Step = { readonly session: Ready; readonly commands?: Update.Commands<Message, ApiClient | AuthClient> }
+type Step = {
+  readonly session: Ready
+  readonly commands?: Update.Commands<Message, ApiClient | AuthClient | OtlpExporter.Flusher>
+}
 
 const signedOut = (model: Model): Return => ({
   model: { ...model, session: { _tag: "SignedOut", auth: Auth.initial } }
@@ -193,6 +197,8 @@ export const update = (model: Model, message: Message): Return =>
     Loaded: ({ data }) => loaded(model, data),
     SignedOut: () => signedOut(model),
     Stale: () => ({ model, commands: model.session._tag === "Ready" ? [Commands.LoadAll()] : [] }),
+    Hidden: () => ({ model, commands: [Commands.FlushTelemetry()] }),
+    TelemetryFlushed: () => ({ model }),
     Authenticated: () => ({ model: { ...model, session: { _tag: "Loading" } }, commands: [Commands.LoadAll()] }),
     Failed: ({ error }) => ({
       model: { ...model, notice: Option.some(error) },

@@ -25,6 +25,19 @@ const subscriptions = Subscription.make<AppModel, Message>()((entry) => ({
           Stream.map(() => Message.Resized({ width: globalThis.innerWidth }))
         )
     }
+  ),
+  hidden: entry(
+    {},
+    {
+      modelToDependencies: () => ({}),
+      dependenciesToStream: () =>
+        Stream.merge(
+          Stream.fromEventListener(document, "visibilitychange").pipe(
+            Stream.filter(() => document.visibilityState === "hidden")
+          ),
+          Stream.fromEventListener(globalThis, "pagehide")
+        ).pipe(Stream.map(() => Message.Hidden()))
+    }
   )
 }))
 

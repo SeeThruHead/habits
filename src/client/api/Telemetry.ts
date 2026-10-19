@@ -7,4 +7,7 @@ export const layer = (origin: string) =>
     url: `${origin}/otel/v1/traces`,
     resource: { serviceName: "habits-web" },
     exportInterval: Duration.seconds(2)
-  }).pipe(Layer.provide([FetchHttpClient.layer, OtlpSerialization.layerJson]))
+  }).pipe(
+    Layer.provide([FetchHttpClient.layer, OtlpSerialization.layerJson]),
+    Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { keepalive: true }))
+  )

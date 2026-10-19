@@ -19,6 +19,8 @@ export const Message = defineMessageUnion({
   Authenticated: {},
   Failed: { error: Schema.String },
   Stale: {},
+  Hidden: {},
+  TelemetryFlushed: {},
   DismissedNotice: {},
   Navigated: { page: Page, board: Schema.NullOr(BoardId) },
   GotAuth: { message: Auth.Message },

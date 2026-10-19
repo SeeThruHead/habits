@@ -1,4 +1,5 @@
-import { Effect, Schema } from "effect"
+import { Duration, Effect, Schema } from "effect"
+import { OtlpExporter } from "effect/observability"
 import * as Command from "foldkit/command"
 import { CategoryFields, HabitConfig } from "../../domains/catalogue/model.ts"
 import { Board } from "../../domains/dashboards/model.ts"
@@ -143,4 +144,12 @@ export const SaveBoard = Command.define("SaveBoard", {
       Effect.map((saved) => Message.BoardSaved({ board: saved })),
       Effect.catch(failed)
     )
+})
+
+export const FlushTelemetry = Command.define("FlushTelemetry", {
+  messages: [Message.TelemetryFlushed],
+  execute: Effect.flatMap(OtlpExporter.Flusher, (flusher) => flusher.flush).pipe(
+    Effect.timeoutOption(Duration.seconds(2)),
+    Effect.as(Message.TelemetryFlushed())
+  )
 })

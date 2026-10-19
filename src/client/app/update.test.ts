@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Fiber, Layer, Option } from "effect"
+import { OtlpExporter } from "effect/observability"
 import { TestClock } from "effect/testing"
 import { HabitName } from "../../domains/catalogue/model.ts"
 import { ApiTokenName, defaultPreferences } from "../../domains/identity/model.ts"
@@ -25,7 +26,11 @@ const required = <A>(value: A | undefined): A => {
   return value
 }
 
-const clients = Layer.mergeAll(ApiClient.layer("https://habits.test"), AuthClient.layer("https://habits.test"))
+const clients = Layer.mergeAll(
+  ApiClient.layer("https://habits.test"),
+  AuthClient.layer("https://habits.test"),
+  OtlpExporter.layerFlusher
+)
 
 const phone = initial(390, "https://habits.test")
 const desk = initial(1400, "https://habits.test")
@@ -173,6 +178,14 @@ describe("today", () => {
     assert.deepStrictEqual(names(stale), ["LoadAll"])
     assert.isTrue(Option.isNone(stale.model.notice))
     assert.deepStrictEqual(names(update(phone, Message.Stale())), [])
+  })
+
+  it("when the page is hidden, it sends the traces it is holding before the browser can drop them", () => {
+    const hidden = update(loadedOn(phone), Message.Hidden())
+
+    assert.deepStrictEqual(names(hidden), ["FlushTelemetry"])
+    assert.deepStrictEqual(hidden.model, loadedOn(phone))
+    assert.deepStrictEqual(update(hidden.model, Message.TelemetryFlushed()).model, hidden.model)
   })
 
   it("an undo takes the tap back, and does nothing when there is nothing to undo", () => {
