@@ -131,3 +131,5 @@ export const configOf = (habit: Habit): HabitConfig => ({
   streak: habit.streak,
   hue: habit.hue
 })
+
+export const dailyLimit = (habit: Habit): number => (habit.kind === "avoid" ? 1 : habit.target)

@@ -293,7 +293,13 @@ describe("Routes", () => {
       const index = yield* Effect.promise(() => fetch("/today", { headers: { accept: "text/html" } }))
       const health = yield* Effect.promise(() => fetch("/healthz"))
 
+      const asset = yield* Effect.promise(() => fetch("/assets/app-3f9a.js"))
+
       assert.strictEqual(index.status, 200)
+      assert.strictEqual(index.headers.get("cache-control"), "no-cache")
+      assert.strictEqual(asset.status, 200)
+      assert.strictEqual(asset.headers.get("cache-control"), "public, max-age=31536000, immutable")
+      assert.include(yield* Effect.promise(() => asset.text()), "built")
       assert.include(yield* Effect.promise(() => index.text()), "<title>habits</title>")
       assert.strictEqual(yield* Effect.promise(() => health.text()), "ok")
     }).pipe(Effect.provide(TestServices))

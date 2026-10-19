@@ -15,7 +15,7 @@ const device = DeviceId.make("01900000-0000-7000-8000-0000000000d1")
 const today = Day.make("2026-10-18")
 const yesterday = Day.make("2026-10-17")
 
-const done = Effect.fnUntraced(function* (habitId: HabitId, forDay: Day, minutes = 0) {
+const done = Effect.fnUntraced(function* (habitId: HabitId, forDay: Day, minutes = 0, limit = 10) {
   const tracking = yield* Tracking
 
   return yield* tracking.recordDone(userId, {
@@ -24,7 +24,8 @@ const done = Effect.fnUntraced(function* (habitId: HabitId, forDay: Day, minutes
     forDay,
     occurredAt: DateTime.add(now, { minutes }),
     deviceId: device,
-    today
+    today,
+    limit
   })
 })
 
@@ -80,13 +81,31 @@ describe("Tracking", () => {
         forDay: today,
         occurredAt: now,
         deviceId: device,
-        today
+        today,
+        limit: 1
       }
 
       yield* tracking.recordDone(userId, entry)
       yield* tracking.recordDone(userId, entry)
 
       assert.lengthOf(yield* tracking.history(userId, gym), 1)
+    }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("a day takes no more taps than the habit's limit, and an undo makes room again", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      yield* done(gym, today, 0, 1)
+
+      const full = yield* done(gym, today, 1, 1).pipe(Effect.flip)
+      yield* undo(gym, today)
+      yield* done(gym, today, 2, 1)
+
+      assert.strictEqual(full._tag, "DayFull")
+      assert.strictEqual(full.message, "That's already logged for that day")
+      assert.deepStrictEqual(yield* counts(today, today), ["gym 2026-10-18 1"])
+      yield* done(gym, today, 3, 2)
+      assert.include((yield* done(gym, today, 4, 2).pipe(Effect.flip)).message, "2 times")
     }).pipe(Effect.provide(TestLayer))
   )
 

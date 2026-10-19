@@ -63,10 +63,16 @@ export type Options = {
   readonly oidc?: OidcConfig
 }
 
+const hashedAssets = "public, max-age=31536000, immutable"
+
 const Client = (root: Option.Option<string>) =>
   Option.match(root, {
     onNone: () => Layer.empty,
-    onSome: (path) => HttpStaticServer.layer({ root: path, spa: true })
+    onSome: (path) =>
+      Layer.mergeAll(
+        HttpStaticServer.layer({ root: path, spa: true, cacheControl: "no-cache" }),
+        HttpStaticServer.layer({ root: `${path}/assets`, prefix: "/assets", cacheControl: hashedAssets })
+      )
   })
 
 const Login = (options: Options) =>

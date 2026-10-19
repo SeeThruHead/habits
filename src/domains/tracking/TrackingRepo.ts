@@ -44,6 +44,7 @@ export class TrackingRepo extends Context.Service<
     entriesFor(userId: UserId, habitId: HabitId): Effect.Effect<ReadonlyArray<Entry>, TrackingRepoError>
     latestActive(userId: UserId, habitId: HabitId, day: Day): Effect.Effect<Option.Option<Entry>, TrackingRepoError>
     dayCounts(userId: UserId, from: Day, to: Day): Effect.Effect<ReadonlyArray<DayCount>, TrackingRepoError>
+    countOn(userId: UserId, habitId: HabitId, day: Day): Effect.Effect<number, TrackingRepoError>
   }
 >()("habits/domains/tracking/TrackingRepo") {
   static readonly layer: Layer.Layer<TrackingRepo, never, SqlClient.SqlClient> = Layer.effect(
@@ -141,7 +142,21 @@ export class TrackingRepo extends Context.Service<
         return rows.map((row) => ({ habitId: row.habit_id, day: row.for_day, count: row.count }))
       }, repoError)
 
-      return TrackingRepo.of({ insertEntry, findEntry, entriesFor, latestActive, dayCounts })
+      const countOf = SqlSchema.findOne({
+        Request: Schema.Struct({ userId: UserId, habitId: HabitId, day: Day }),
+        Result: Schema.Struct({ count: Count }),
+        execute: ({ userId, habitId, day }) => sql`
+          SELECT COUNT(*) AS count FROM tracking_entries e
+          WHERE e.user_id = ${userId} AND e.habit_id = ${habitId} AND e.for_day = ${day} AND e.kind = 'done'
+            AND NOT EXISTS (SELECT 1 FROM tracking_entries r WHERE r.user_id = e.user_id AND r.retracts = e.id)
+        `
+      })
+
+      const countOn = Effect.fn("TrackingRepo.countOn")(function* (userId: UserId, habitId: HabitId, day: Day) {
+        return (yield* countOf({ userId, habitId, day })).count
+      }, repoError)
+
+      return TrackingRepo.of({ insertEntry, findEntry, entriesFor, latestActive, dayCounts, countOn })
     })
   )
 }

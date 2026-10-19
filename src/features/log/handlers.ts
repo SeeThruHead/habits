@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { Catalogue } from "../../domains/catalogue/Catalogue.ts"
+import { dailyLimit } from "../../domains/catalogue/model.ts"
 import { Identity } from "../../domains/identity/Identity.ts"
 import { Tracking } from "../../domains/tracking/Tracking.ts"
 import * as Handler from "../../framework/Handler.ts"
@@ -26,7 +27,8 @@ export const logHabit = Handler.make(
       ...stamp,
       habitId: habit.id,
       forDay: input.forDay ?? today,
-      today
+      today,
+      limit: dailyLimit(habit)
     })
   })
 )

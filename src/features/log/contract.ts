@@ -1,6 +1,14 @@
 import { Schema } from "effect"
 import { HabitNotFound } from "../../domains/catalogue/model.ts"
-import { DayCount, Entry, EntryNotFound, FutureDay, NotUndoable, NothingToUndo } from "../../domains/tracking/model.ts"
+import {
+  DayCount,
+  DayFull,
+  Entry,
+  EntryNotFound,
+  FutureDay,
+  NotUndoable,
+  NothingToUndo
+} from "../../domains/tracking/model.ts"
 import * as Action from "../../framework/Action.ts"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
@@ -13,10 +21,10 @@ const Stamp = {
 
 export const LogHabit = Action.command("LogHabit", {
   description:
-    "Log one tap of a habit for a day (today when forDay is left out). For a count habit each tap adds one; for an avoid habit each tap is a slip. Callers that retry pass their own entryId so a repeat is recorded once.",
+    "Log one tap of a habit for a day (today when forDay is left out). A check habit takes one tap a day, a count habit up to its target, and an avoid habit one tap a day meaning you slipped; an avoid habit with no tap counts as a clean day. Taps past that limit fail with DayFull. Callers that retry pass their own entryId so a repeat is recorded once.",
   input: { habitId: HabitId, forDay: Schema.optionalKey(Day), ...Stamp },
   success: Entry,
-  error: Schema.Union([HabitNotFound, FutureDay])
+  error: Schema.Union([HabitNotFound, FutureDay, DayFull])
 })
 
 export const UndoEntry = Action.command("UndoEntry", {

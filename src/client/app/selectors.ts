@@ -42,17 +42,15 @@ const rowKind = (habit: Habit): RowKind => {
   return "check"
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
-
 const noteFor = (habit: Habit, index: CountIndex, today: Day): string => {
-  if (habit.kind === "avoid") return ""
+  if (habit.kind === "avoid") return countOn(index, habit.id, today) === 0 ? "Tap if you slipped" : ""
   if (isResting(habit, index, today))
     return `Rest day · ${doneThisWeek(habit, index, today)} of ${habit.perWeek} this week`
   if (habit.perWeek < 7) return `${doneThisWeek(habit, index, today)} of ${habit.perWeek} this week`
   if (habit.measure === "health") return "From Apple Health"
   const streak = streakOf(habit, index, today)
 
-  return habit.streak && streak > 1 ? `${plural(streak, "day")} in a row` : ""
+  return habit.streak && streak > 1 ? `${streak} days in a row` : ""
 }
 
 export const todayRows = (data: Data): ReadonlyArray<Row> => {

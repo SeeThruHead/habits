@@ -3,7 +3,7 @@ import { isAfter } from "../../kernel/Day.ts"
 import type { Day } from "../../kernel/Day.ts"
 import type { DeviceId, EntryId, HabitId, UserId } from "../../kernel/Ids.ts"
 import { TrackingRepo } from "./TrackingRepo.ts"
-import { EntryNotFound, FutureDay, NotUndoable, NothingToUndo } from "./model.ts"
+import { DayFull, EntryNotFound, FutureDay, NotUndoable, NothingToUndo } from "./model.ts"
 import type { DayCount, Entry } from "./model.ts"
 
 export type Done = {
@@ -13,6 +13,7 @@ export type Done = {
   readonly occurredAt: DateTime.Utc
   readonly deviceId: DeviceId
   readonly today: Day
+  readonly limit: number
 }
 
 export type Retraction = {
@@ -46,7 +47,7 @@ const retraction = (
 export class Tracking extends Context.Service<
   Tracking,
   {
-    recordDone(userId: UserId, input: Done): Effect.Effect<Entry, FutureDay>
+    recordDone(userId: UserId, input: Done): Effect.Effect<Entry, FutureDay | DayFull>
     retract(userId: UserId, input: Retraction): Effect.Effect<Entry, EntryNotFound | NotUndoable>
     undoLast(userId: UserId, input: UndoLast): Effect.Effect<Entry, NothingToUndo>
     dayCounts(userId: UserId, range: { readonly from: Day; readonly to: Day }): Effect.Effect<ReadonlyArray<DayCount>>
@@ -67,6 +68,11 @@ export class Tracking extends Context.Service<
       const recordDone = Effect.fn("Tracking.recordDone")(function* (userId: UserId, input: Done) {
         if (isAfter(input.forDay, input.today))
           return yield* new FutureDay({ forDay: input.forDay, today: input.today })
+        const retried = yield* repo.findEntry(userId, input.entryId).pipe(Effect.orDie)
+        if (Option.isSome(retried)) return retried.value
+        const count = yield* repo.countOn(userId, input.habitId, input.forDay).pipe(Effect.orDie)
+        if (count >= input.limit)
+          return yield* new DayFull({ habitId: input.habitId, forDay: input.forDay, limit: input.limit })
 
         return yield* store(userId, {
           id: input.entryId,

@@ -43,6 +43,18 @@ export class NothingToUndo extends Schema.TaggedError<NothingToUndo, { readonly 
   }
 }
 
+export class DayFull extends Schema.TaggedError<DayFull, { readonly brand: unique symbol }>()("DayFull", {
+  habitId: HabitId,
+  forDay: Day,
+  limit: Schema.Int
+}) {
+  override get message() {
+    return this.limit === 1
+      ? "That's already logged for that day"
+      : `That's already logged ${this.limit} times for that day, the most it takes`
+  }
+}
+
 export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("Count"))
 export type Count = typeof Count.Type
 

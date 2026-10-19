@@ -57,14 +57,20 @@ export const LogOut = Command.define("LogOut", {
 
 export const Tap = Command.define("Tap", {
   args: { habitId: HabitId, forDay: Day, undo: Schema.Boolean },
-  messages: [Message.Tapped, Message.Failed],
+  messages: [Message.Tapped, Message.Stale, Message.Failed],
   execute: ({ habitId, forDay, undo }) =>
     Effect.gen(function* () {
       const api = yield* ApiClient
       yield* undo ? api.UndoLast({ habitId, forDay }) : api.LogHabit({ habitId, forDay })
 
       return Message.Tapped({ habitId })
-    }).pipe(Effect.catch(failed))
+    }).pipe(
+      Effect.catchTags({
+        DayFull: () => Effect.succeed(Message.Stale()),
+        NothingToUndo: () => Effect.succeed(Message.Stale())
+      }),
+      Effect.catch(failed)
+    )
 })
 
 export const SaveHabit = Command.define("SaveHabit", {

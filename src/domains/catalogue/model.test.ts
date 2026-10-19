@@ -9,6 +9,7 @@ import {
   HabitNotFound,
   HabitOptions,
   configOf,
+  dailyLimit,
   withDefaults
 } from "./model.ts"
 
@@ -53,6 +54,14 @@ describe("catalogue model", () => {
     { habit: Arbitrary.schema(Habit) },
     ({ habit }) => {
       assert.deepStrictEqual({ id: habit.id, ...configOf(habit), archived: habit.archived }, habit)
+    }
+  )
+
+  it.prop(
+    "an avoided habit takes one slip a day, anything else up to its target",
+    { habit: Arbitrary.schema(Habit) },
+    ({ habit }) => {
+      assert.strictEqual(dailyLimit(habit), habit.kind === "avoid" ? 1 : habit.target)
     }
   )
 

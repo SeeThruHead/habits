@@ -2,6 +2,7 @@ import { Option } from "effect"
 import type { Update } from "foldkit"
 import * as Command from "foldkit/command"
 import type { Board } from "../../domains/dashboards/model.ts"
+import { dailyLimit } from "../../domains/catalogue/model.ts"
 import { applyPatch } from "../../domains/identity/model.ts"
 import type { PreferencesPatch } from "../../domains/identity/model.ts"
 import type { HabitId } from "../../kernel/Ids.ts"
@@ -35,10 +36,17 @@ const onReady = (model: Model, step: (session: Ready) => Step): Return => {
 
 const withData = (session: Ready, change: (data: Data) => Data): Ready => ({ ...session, data: change(session.data) })
 
+const limitOf = (session: Ready, habitId: HabitId): number => {
+  const habit = session.data.catalogue.habits.find((candidate) => candidate.id === habitId)
+
+  return habit === undefined ? 0 : dailyLimit(habit)
+}
+
 const tapped = (session: Ready, habitId: HabitId, undo: boolean): Step => {
   const today = session.data.counts.today
   const current = countOn(indexCounts(session.data.counts.counts), habitId, today)
   if (undo && current === 0) return { session }
+  if (!undo && current >= limitOf(session, habitId)) return { session }
 
   return {
     session: withData(session, (data) => ({
@@ -184,6 +192,7 @@ export const update = (model: Model, message: Message): Return =>
     Resized: ({ width }) => ({ model: { ...model, width } }),
     Loaded: ({ data }) => loaded(model, data),
     SignedOut: () => signedOut(model),
+    Stale: () => ({ model, commands: model.session._tag === "Ready" ? [Commands.LoadAll()] : [] }),
     Authenticated: () => ({ model: { ...model, session: { _tag: "Loading" } }, commands: [Commands.LoadAll()] }),
     Failed: ({ error }) => ({
       model: { ...model, notice: Option.some(error) },

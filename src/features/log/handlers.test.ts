@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { asActor, at, atNow, givenCategory, givenHabit, now, signedIn, TestServices } from "../../../test/support.ts"
+import { Target } from "../../domains/catalogue/model.ts"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
 import { getCounts, historyDays, logHabit, undoEntry, undoLast } from "./handlers.ts"
@@ -12,8 +13,10 @@ const setUp = Effect.gen(function* () {
   const actor = yield* signedIn
   const fitness = yield* givenCategory(actor.userId)
   const gym = yield* givenHabit(actor.userId, fitness)
+  const water = yield* givenHabit(actor.userId, fitness, "Water", { measure: "count", target: Target.make(3) })
+  const alcohol = yield* givenHabit(actor.userId, fitness, "Alcohol", { kind: "avoid" })
 
-  return { actor, gym, run: asActor(actor) }
+  return { actor, gym, water, alcohol, run: asActor(actor) }
 })
 
 describe("log handlers", () => {
@@ -77,17 +80,37 @@ describe("log handlers", () => {
     }).pipe(Effect.provide(TestServices))
   )
 
+  it.effect("take one tap a day for a checkbox or an avoided habit, and up to the target for a count", () =>
+    Effect.gen(function* () {
+      const { gym, water, alcohol, run } = yield* setUp
+      const tap = (habitId: typeof gym.id) =>
+        logHabit.run({ habitId }).pipe(
+          run,
+          Effect.map(() => "logged"),
+          Effect.catchTag("DayFull", () => Effect.succeed("full"))
+        )
+
+      const gymTaps = yield* Effect.all([tap(gym.id), tap(gym.id)])
+      const slips = yield* Effect.all([tap(alcohol.id), tap(alcohol.id)])
+      const cups = yield* Effect.all([tap(water.id), tap(water.id), tap(water.id), tap(water.id)])
+
+      assert.deepStrictEqual(gymTaps, ["logged", "full"])
+      assert.deepStrictEqual(slips, ["logged", "full"])
+      assert.deepStrictEqual(cups, ["logged", "logged", "logged", "full"])
+    }).pipe(Effect.provide(TestServices))
+  )
+
   it.effect("undo the last tap of today, or a specific entry", () =>
     Effect.gen(function* () {
-      const { gym, run } = yield* setUp
-      const first = yield* logHabit.run({ habitId: gym.id }).pipe(run)
-      yield* logHabit.run({ habitId: gym.id }).pipe(run)
-      const old = yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-10") }).pipe(run)
+      const { water, run } = yield* setUp
+      const first = yield* logHabit.run({ habitId: water.id }).pipe(run)
+      yield* logHabit.run({ habitId: water.id }).pipe(run)
+      const old = yield* logHabit.run({ habitId: water.id, forDay: Day.make("2026-10-10") }).pipe(run)
 
-      yield* undoLast.run({ habitId: gym.id }).pipe(run)
+      yield* undoLast.run({ habitId: water.id }).pipe(run)
       yield* undoEntry.run({ retracts: old.id }).pipe(run)
       const counts = yield* getCounts.run({}).pipe(run)
-      const nothing = yield* undoLast.run({ habitId: gym.id, forDay: Day.make("2026-10-10") }).pipe(run, Effect.flip)
+      const nothing = yield* undoLast.run({ habitId: water.id, forDay: Day.make("2026-10-10") }).pipe(run, Effect.flip)
 
       assert.deepStrictEqual(
         counts.counts.map((row) => `${row.day} ${row.count}`),

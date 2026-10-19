@@ -3,7 +3,7 @@ import { Effect, Fiber, Layer, Option } from "effect"
 import { TestClock } from "effect/testing"
 import { HabitName } from "../../domains/catalogue/model.ts"
 import { ApiTokenName, defaultPreferences } from "../../domains/identity/model.ts"
-import { BoardId } from "../../kernel/Ids.ts"
+import { BoardId, HabitId } from "../../kernel/Ids.ts"
 import { ApiClient, AuthClient } from "../api/ApiClient.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
@@ -139,6 +139,40 @@ describe("today", () => {
       undo: false,
       forDay: Sample.today
     })
+  })
+
+  it("a tap on a habit that no longer exists does nothing", () => {
+    const gone = update(
+      loadedOn(desk),
+      Message.GotDashboard({
+        message: Dashboard.Message.ToggledToday({
+          id: HabitId.make("01900000-0000-7000-8000-0000000000fe"),
+          done: false
+        })
+      })
+    )
+
+    assert.deepStrictEqual(names(gone), [])
+  })
+
+  it("a habit already at its limit for the day ignores another tap", () => {
+    const doomscrolling = required(Sample.habits.find((habit) => habit.name === "Doomscrolling"))
+    const again = run(loadedOn(phone), [
+      Message.GotToday({ message: Today.Message.KeyedRow({ id: doomscrolling.id, key: "Enter" }) }),
+      Message.GotToday({ message: Today.Message.KeyedRow({ id: meditate.id, key: "Enter" }) })
+    ])
+
+    assert.deepStrictEqual(names(again), [])
+    assert.strictEqual(valueOf(again.model, "Doomscrolling"), 1)
+    assert.strictEqual(valueOf(again.model, "Meditate"), 1)
+  })
+
+  it("when the server says the phone was out of date, it reloads without a notice", () => {
+    const stale = update(loadedOn(phone), Message.Stale())
+
+    assert.deepStrictEqual(names(stale), ["LoadAll"])
+    assert.isTrue(Option.isNone(stale.model.notice))
+    assert.deepStrictEqual(names(update(phone, Message.Stale())), [])
   })
 
   it("an undo takes the tap back, and does nothing when there is nothing to undo", () => {

@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { DateTime } from "effect"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
-import { NotUndoable, NothingToUndo, completedDays } from "./model.ts"
+import { DayFull, NotUndoable, NothingToUndo, completedDays } from "./model.ts"
 import type { Entry } from "./model.ts"
 
 const habitId = HabitId.make("01900000-0000-7000-8000-0000000000c1")
@@ -36,6 +36,11 @@ describe("tracking model", () => {
       new NotUndoable({ entryId: EntryId.make("01900000-0000-7000-8000-000000000001") }).message,
       "can't be undone"
     )
+    assert.strictEqual(
+      new DayFull({ habitId, forDay: Day.make("2026-10-18"), limit: 1 }).message,
+      "That's already logged for that day"
+    )
+    assert.include(new DayFull({ habitId, forDay: Day.make("2026-10-18"), limit: 8 }).message, "8 times")
     assert.include(new NothingToUndo({ habitId, forDay: Day.make("2026-10-18") }).message, "nothing logged")
   })
 })
