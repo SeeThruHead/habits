@@ -10,6 +10,7 @@ jobs:
     env:
       DAGGER_NO_NAG: "1"
       DOCKER_HOST: tcp://172.17.0.1:2375
+      IMAGE: gitea.sthloc.vip/sth/habits
     steps:
       - uses: actions/checkout@v4
       - name: Install Dagger
@@ -20,9 +21,10 @@ jobs:
         if: github.event_name == 'push'
         env:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-        run: dagger call publish --source . --registry-token env:REGISTRY_TOKEN --revision "$GITHUB_SHA" > image.txt
+        run: ./scripts/ci/publish
       - name: Deploy through homelab
         if: github.event_name == 'push'
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-        run: dagger call deploy --source . --registry-token env:REGISTRY_TOKEN --revision "$GITHUB_SHA" --image "$(cat image.txt)"
+          GITEA_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          HABITS_REVISION: ${{ github.sha }}
+        run: HABITS_IMAGE="$(cat image.txt)" ./scripts/ci/reconcile

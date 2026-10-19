@@ -13,8 +13,9 @@ case "$HABITS_IMAGE" in
   gitea.sthloc.vip/sth/habits:*@sha256:*) ;;
   *) echo "Unexpected image reference" >&2; exit 1 ;;
 esac
-git clone --depth 1 "$remote/homelab.git" /homelab
-cd /homelab
+workdir="$(mktemp -d)"
+git clone --depth 1 "$remote/homelab.git" "$workdir"
+cd "$workdir"
 if [ ! -f hosts/ubuntu-docker/stacks/habits/compose.yaml ]; then
   echo "Image published. Bootstrap the homelab stack with this digest: $HABITS_IMAGE"
   exit 0
