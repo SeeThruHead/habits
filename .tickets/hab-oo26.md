@@ -2,7 +2,7 @@
 id: hab-oo26
 status: open
 deps: []
-links: []
+links: [hab-ro0s]
 created: 2026-10-18T18:55:27Z
 type: feature
 priority: 1

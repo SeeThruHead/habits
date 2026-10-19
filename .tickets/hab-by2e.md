@@ -2,7 +2,7 @@
 id: hab-by2e
 status: open
 deps: [hab-d43d]
-links: []
+links: [hab-ss88]
 created: 2026-10-18T18:49:26Z
 type: feature
 priority: 1
