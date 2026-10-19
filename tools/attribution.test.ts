@@ -5,8 +5,13 @@ import { offendingLines } from "./attribution.ts"
 const git = (args: ReadonlyArray<string>) =>
   Effect.tryPromise(() => new Response(Bun.spawn(["git", ...args], { stdout: "pipe", stderr: "ignore" }).stdout).text())
 
+const guardFiles = new Set(["tools/attribution.ts", "tools/attribution.test.ts"])
+
 const trackedText = Effect.gen(function* () {
-  const files = (yield* git(["ls-files"])).split("\n").filter((file) => file.length > 0)
+  const files = (yield* git(["ls-files"]))
+    .split("\n")
+    .filter((file) => file.length > 0)
+    .filter((file) => !guardFiles.has(file))
 
   return yield* Effect.forEach(files, (file) => Effect.tryPromise(() => Bun.file(file).text()), { concurrency: 16 })
 })

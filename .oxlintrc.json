@@ -28,6 +28,13 @@
       {
         "allow": ["_tag"]
       }
-    ]
+    ],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": ["@fontsource-variable/**", "virtual:**"]
+      }
+    ],
+    "house/markup-in-components": "error"
   }
 }

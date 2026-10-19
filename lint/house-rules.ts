@@ -62,12 +62,20 @@ const srcPath = (file: string): string | undefined => {
 const domainOf = (path: string | undefined): string | undefined =>
   path?.startsWith("domains/") === true ? path.split("/")[1] : undefined
 
-const isClientFile = (path: string | undefined): boolean => {
-  if (path === undefined) return false
-  if (path === "app/client.ts") return true
+const isClientFile = (path: string | undefined): boolean => path?.startsWith("client/") === true
 
-  return /^features\/[^/]+\/client\//.test(path)
+const ownsMarkup = (path: string | undefined): boolean => {
+  if (path === undefined) return true
+  if (!path.startsWith("client/")) return true
+  if (path.startsWith("client/components/")) return true
+  if (path.startsWith("client/theme/")) return true
+
+  return path.startsWith("client/stories/")
 }
+
+const markupAllowed = new Set(["submodel"])
+
+const styleMethods = new Set(["create", "keyframes", "defineVars", "createTheme"])
 
 const isTestFile = (file: string): boolean => file.endsWith(".test.ts") || posix(file).includes("/test/")
 
@@ -313,6 +321,18 @@ const rules: Readonly<Record<string, Rule>> = {
 
     return { FunctionDeclaration: check, FunctionExpression: check, ArrowFunctionExpression: check }
   }),
+
+  "markup-in-components": rule((context) => ({
+    CallExpression: (node) => {
+      if (ownsMarkup(srcPath(context.filename))) return
+      const callee = memberParts(field(node, "callee"))
+      if (callee.object === "h" && !markupAllowed.has(callee.property ?? ""))
+        return context.report({ node, message: "HTML belongs in client/components; pages and apps compose components" })
+      if (callee.object !== "stylex" || !styleMethods.has(callee.property ?? "")) return
+
+      context.report({ node, message: "styles belong in client/components and client/theme" })
+    }
+  })),
 
   boundaries: rule((context) => {
     const check = checkSource(context)

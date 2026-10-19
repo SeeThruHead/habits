@@ -61,9 +61,10 @@ src/
   kernel/      branded ids, Day, Actor, newId; imports nothing but effect
   framework/   Action, Handler, Transport, Authentication, Outbox, Database, Observability
   domains/     bounded contexts: identity, catalogue, tracking (more later)
-  features/    user-facing slices: contract.ts (shared), handlers.ts (server), client/ (FoldKit)
+  features/    user-facing slices on the server: contract.ts (shared with the client), handlers.ts
   app/         Api.ts (RpcGroup, shared with the client), Tools.ts (MCP toolkit), Handlers.ts,
                Routes.ts (Services, Workers, Routes, App), migrations.ts, server.ts (entry point)
+  client/      the PWA (FoldKit): theme/, lib/, components/, pages/, app/, sample/, stories/
 lint/          house-rules oxlint plugin and its fixtures
 tools/         small entry-point scripts (the attribution guard)
 ```
@@ -111,7 +112,17 @@ Anything that talks to the outside world after an action (Web Push) is written a
 
 ### Client
 
-One PWA. FoldKit (Elm architecture on Effect v4). Features call RPC procedures from FoldKit Commands with the typed `RpcClient`; `app/Api.ts` is the client's whole view of the server. Logging writes entries to IndexedDB first and syncs them with one RPC.
+One PWA. FoldKit (Elm architecture on Effect v4), styled with StyleX. Features call RPC procedures from FoldKit Commands with the typed `RpcClient`; `app/Api.ts` is the client's whole view of the server. Logging writes entries to IndexedDB first and syncs them with one RPC.
+
+`src/client/` is organised by page:
+
+- `theme/`: StyleX tokens (a colour group and a shape group), the seven palettes in light and dark, and the three styles (Soft, Crisp, Calm). Any palette works with any style.
+- `components/`: the only place HTML and styles live. Every component is a capitalised function with the same interface, `Name(h, props)`, and small components compose (`Item` holds `Dot`, `Label`, `Value`) instead of one component growing props. Grouped into layout, controls, data, habits, settings and dashboard.
+- `pages/<page>/`: one folder per page (today, progress, habits, settings, dashboard) holding its Model, Message, update and a view that only composes components. A feature used inside one page lives in a folder under it (`pages/habits/editor/`, `pages/dashboard/tiles/`); lift it out only when a second page needs it.
+- `app/`: the phone shell (tab bar) and the desktop shell (sidebar), which compose pages. The phone is for doing; the desktop is the control panel, with configurable dashboards made of tiles.
+- `lib/`: pure helpers shared by pages (series maths, ranges).
+
+The `house/markup-in-components` lint rule fails any `h.*` element call or StyleX definition outside `components/`, `theme/` and `stories/`.
 
 ## Types
 

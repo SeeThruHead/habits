@@ -29,10 +29,12 @@ const expected = [
   "mutation.ts house(no-mutation) 4",
   "nested-if.ts house(no-nested-if) 3",
   "run.ts house(run-at-entry-only) 2",
+  "src/client/pages/today/Markup.ts house(markup-in-components) 3",
+  "src/client/pages/today/Markup.ts house(markup-in-components) 4",
+  "src/client/pages/today/TodayPage.ts house(boundaries) 1",
+  "src/client/pages/today/TodayPage.ts house(boundaries) 3",
   "src/domains/catalogue/Catalogue.ts house(boundaries) 1",
   "src/domains/catalogue/Catalogue.ts house(boundaries) 2",
-  "src/features/log/client/Today.ts house(boundaries) 1",
-  "src/features/log/client/Today.ts house(boundaries) 3",
   "src/features/log/handlers.ts house(boundaries) 1"
 ]
 
