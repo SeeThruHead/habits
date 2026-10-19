@@ -36,5 +36,11 @@
       }
     ],
     "house/markup-in-components": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["e2e/support/fixtures.ts"],
+      "rules": { "no-empty-pattern": "off" }
+    }
+  ]
 }

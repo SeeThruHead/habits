@@ -17,9 +17,9 @@
     "test:logic": "bun --bun vitest run --config vitest.logic.config.ts",
     "test:server": "bun --bun vitest run --config vitest.server.config.ts",
     "test:components": "bun --bun vitest run --config vitest.components.config.ts",
-    "test:e2e": "bddgen && playwright test",
+    "test:e2e": "vite build && bddgen && playwright test",
     "build:client": "vite build",
-    "browsers:install": "playwright install --with-deps chromium"
+    "browsers:install": "playwright install --with-deps chromium webkit"
   },
   "dependencies": {
     "@effect/platform-browser": "4.0.5",

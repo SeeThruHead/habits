@@ -8,6 +8,15 @@ tasks:
     command: bun run lint
   test:
     command: bun run test
+  e2e:
+    command: bun run test:e2e
+    inputs:
+      - src/**/*
+      - e2e/**/*
+      - tools/e2e-stack.ts
+      - playwright.config.ts
+      - index.html
+      - public/**/*
   build:
     command: bun run build:client
     outputs:
