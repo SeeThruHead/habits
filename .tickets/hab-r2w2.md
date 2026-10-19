@@ -1,6 +1,6 @@
 ---
 id: hab-r2w2
-status: open
+status: closed
 deps: []
 links: []
 created: 2026-10-19T13:49:11Z
@@ -19,3 +19,7 @@ Own vitest config (domain) for src/kernel and pure src/domains modules (lint/lay
 **2026-10-19T13:49:22Z**
 
 Include src/client/lib (pure, shared by pages) in the pure task. Option to weigh: move all pure code into its own workspace package so the task boundary is a folder, not a list in lint/layout.ts.
+
+**2026-10-19T13:57:25Z**
+
+Done: vitest.pure.config.ts + test:pure + moon tasks test-pure/test-logic/test-server/test-components/e2e with declared inputs; pure group kept in step with lint/layout.ts by lint/moonInputs.test.ts. Verified test-pure stays cached when a page changes. A separate workspace package for pure code is still an option if the list in moon.yml becomes a nuisance.

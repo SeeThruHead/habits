@@ -1,4 +1,24 @@
 $schema: https://moonrepo.dev/schemas/project.json
+fileGroups:
+  config:
+    - package.json
+    - bun.lock
+    - tsconfig.json
+    - vitest.shared.ts
+    - lint/layout.ts
+  pure:
+    - src/kernel/**/*
+    - src/client/lib/**/*
+    - src/domains/**/*
+    - "!src/domains/*/migrations.ts"
+    - "!src/domains/*/migrations.test.ts"
+    - "!src/domains/*/*Repo.ts"
+    - "!src/domains/catalogue/Catalogue*.ts"
+    - "!src/domains/tracking/Tracking*.ts"
+    - "!src/domains/identity/Identity*.ts"
+    - "!src/domains/identity/Passwords*.ts"
+    - "!src/domains/identity/Secrets*.ts"
+    - "!src/domains/dashboards/Dashboards*.ts"
 tasks:
   check:
     command: bun run check
@@ -8,13 +28,50 @@ tasks:
     command: bun run lint
   test:
     command: bun run test
+  test-pure:
+    command: bun run test:pure
+    inputs:
+      - "@group(config)"
+      - "@group(pure)"
+      - vitest.pure.config.ts
+  test-logic:
+    command: bun run test:logic
+    inputs:
+      - "@group(config)"
+      - "@group(pure)"
+      - src/client/**/*
+      - lint/**/*
+      - tools/**/*
+      - .oxlintrc.json
+      - vitest.logic.config.ts
+  test-server:
+    command: bun run test:server
+    inputs:
+      - "@group(config)"
+      - src/**/*
+      - "!src/client/**/*"
+      - test/**/*
+      - vitest.server.config.ts
+  test-components:
+    command: bun run test:components
+    inputs:
+      - "@group(config)"
+      - src/client/**/*
+      - src/domains/**/*
+      - src/kernel/**/*
+      - src/features/**/contract.ts
+      - src/app/Api.ts
+      - .storybook/**/*
+      - vitest.components.config.ts
   e2e:
     command: bun run test:e2e
     inputs:
+      - "@group(config)"
       - src/**/*
       - e2e/**/*
       - tools/e2e-stack.ts
       - playwright.config.ts
+      - vite.config.ts
       - index.html
       - public/**/*
   build:
