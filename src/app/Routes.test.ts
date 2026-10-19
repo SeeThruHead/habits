@@ -1,16 +1,17 @@
+import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import type { Crypto } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { SqlClient } from "effect/sql"
-import { signedIn, TestServices } from "../../test/support.ts"
-import { CategoryName, Color, HabitName } from "../domains/catalogue/model.ts"
+import { atNow, credentials, signedIn, TestServices } from "../../test/support.ts"
+import { CategoryName, HabitName } from "../domains/catalogue/model.ts"
 import { Identity } from "../domains/identity/Identity.ts"
 import { ApiTokenName } from "../domains/identity/model.ts"
 import { sessionCookie } from "../framework/Authentication.ts"
 import { Api } from "./Api.ts"
-import { Routes } from "./Routes.ts"
+import { RoutesWith } from "./Routes.ts"
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -18,9 +19,15 @@ const server = Effect.acquireRelease(
   Effect.gen(function* () {
     const context = yield* Effect.context<SqlClient.SqlClient | Crypto.Crypto>()
 
-    return HttpRouter.toWebHandler(Routes.pipe(Layer.provide(Layer.succeedContext(context))), {
-      disableLogger: true
-    })
+    return HttpRouter.toWebHandler(
+      RoutesWith({ cookie: { secure: true }, clientRoot: Option.some("test/fixtures/client") }).pipe(
+        Layer.provide([BunServices.layer, BunHttpPlatform.layer]),
+        Layer.provide(Layer.succeedContext(context))
+      ),
+      {
+        disableLogger: true
+      }
+    )
   }),
   ({ dispose }) => Effect.promise(dispose)
 ).pipe(
@@ -118,47 +125,122 @@ const mcp = Effect.fnUntraced(function* (fetch: Fetch, token: string, message: o
   }
 })
 
+const post = (fetch: Fetch, path: string, body: unknown, cookie?: string) =>
+  Effect.promise(() =>
+    fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(cookie === undefined ? {} : { cookie }) },
+      body: JSON.stringify(body)
+    })
+  )
+
+const sessionFrom = (response: Response) => {
+  const header = response.headers.get("set-cookie") ?? ""
+
+  return { header, cookie: header.split(";")[0] ?? "" }
+}
+
 describe("Routes", () => {
+  it.effect("signs up, logs out and logs back in with a strict, http-only session cookie", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const fetch = yield* server
+
+      const signedUp = yield* post(fetch, "/auth/signup", credentials)
+      const { header, cookie } = sessionFrom(signedUp)
+      assert.strictEqual(signedUp.status, 200)
+      assert.match(header, /HttpOnly/i)
+      assert.match(header, /SameSite=Strict/i)
+      assert.match(header, /Secure/i)
+
+      const client = yield* rpcClient(withHeader(fetch, "cookie", cookie))
+      const profile = yield* client.GetProfile({})
+      assert.strictEqual(profile.profile.username, "shane")
+      assert.lengthOf(yield* client.ListBoards({}), 2)
+
+      const loggedOut = yield* post(fetch, "/auth/logout", {}, cookie)
+      assert.strictEqual(loggedOut.status, 200)
+      assert.match(loggedOut.headers.get("set-cookie") ?? "", new RegExp(`${sessionCookie}=;`))
+      const stale = yield* client.GetProfile({}).pipe(Effect.flip)
+      assert.strictEqual(stale._tag, "Unauthenticated")
+
+      const loggedIn = yield* post(fetch, "/auth/login", { username: "shane", password: "correct horse battery" })
+      assert.strictEqual(loggedIn.status, 200)
+      const again = yield* rpcClient(withHeader(fetch, "cookie", sessionFrom(loggedIn).cookie))
+      assert.strictEqual((yield* again.GetProfile({})).profile.displayName, "Shane")
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("explains sign up and log in failures", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const fetch = yield* server
+      yield* post(fetch, "/auth/signup", credentials)
+
+      const taken = yield* post(fetch, "/auth/signup", credentials)
+      const invalid = yield* post(fetch, "/auth/signup", { ...credentials, username: "No Spaces" })
+      const wrong = yield* post(fetch, "/auth/login", { username: "shane", password: "wrong password" })
+      const malformed = yield* post(fetch, "/auth/login", { username: "" })
+      const anonymousLogout = yield* post(fetch, "/auth/logout", {})
+
+      assert.strictEqual(taken.status, 409)
+      assert.include(yield* Effect.promise(() => taken.text()), "already taken")
+      assert.strictEqual(invalid.status, 400)
+      assert.strictEqual(wrong.status, 401)
+      assert.strictEqual(malformed.status, 401)
+      assert.strictEqual(anonymousLogout.status, 200)
+    }).pipe(Effect.provide(TestServices))
+  )
+
   it.effect("serves RPC to a signed-in session and rejects calls without one", () =>
     Effect.gen(function* () {
+      yield* atNow
       const actor = yield* signedIn
       const identity = yield* Identity
       const session = yield* identity.issueSession(actor.userId)
       const fetch = yield* server
 
       const client = yield* rpcClient(withHeader(fetch, "cookie", `${sessionCookie}=${session}`))
-      const category = yield* client.CreateCategory({
-        name: CategoryName.make("Fitness"),
-        color: Color.make("#3a7d44")
-      })
-      const habit = yield* client.CreateHabit({
-        categoryId: category.id,
-        name: HabitName.make("Push-ups"),
-        kind: "do"
-      })
-      const habits = yield* client.ListHabits({})
+      const category = yield* client.CreateCategory({ name: CategoryName.make("Fitness"), hue: "sage" })
+      const habit = yield* client.CreateHabit({ categoryId: category.id, name: HabitName.make("Push-ups"), kind: "do" })
+      yield* client.LogHabit({ habitId: habit.id })
+      const catalogue = yield* client.ListHabits({})
+      const counts = yield* client.GetCounts({})
 
       assert.deepStrictEqual(
-        habits.map((h) => h.id),
+        catalogue.habits.map((h) => h.id),
         [habit.id]
       )
+      assert.lengthOf(counts.counts, 1)
 
       const anonymous = yield* rpcClient(fetch)
       const error = yield* anonymous.ListHabits({}).pipe(Effect.flip)
-
       assert.strictEqual(error._tag, "Unauthenticated")
+
+      const bearer = yield* identity.issueApiToken(actor.userId, ApiTokenName.make("script"))
+      const scripted = yield* rpcClient(withHeader(fetch, "authorization", `Bearer ${bearer.secret}`))
+      assert.lengthOf((yield* scripted.ListHabits({})).habits, 1)
     }).pipe(Effect.provide(TestServices))
   )
 
   it.effect("serves MCP tools to a bearer token and returns 401 without one", () =>
     Effect.gen(function* () {
+      yield* atNow
       const actor = yield* signedIn
       const identity = yield* Identity
-      const token = yield* identity.issueApiToken(actor.userId, ApiTokenName.make("claude-code"))
+      const { secret: token } = yield* identity.issueApiToken(actor.userId, ApiTokenName.make("claude-code"))
       const fetch = yield* server
 
       const rejected = yield* mcp(fetch, "not-a-token", initialize)
       assert.strictEqual(rejected.status, 401)
+      const anonymous = yield* Effect.promise(() =>
+        fetch("/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(initialize)
+        })
+      )
+      assert.strictEqual(anonymous.status, 401)
 
       const opened = yield* mcp(fetch, token, initialize)
       assert.strictEqual(opened.status, 200)
@@ -168,7 +250,9 @@ describe("Routes", () => {
         (yield* mcp(fetch, token, { id: 2, method: "tools/list" }, opened.session ?? undefined)).body
       )
       const names = listed.result.tools.map((tool) => tool.name)
-      assert.deepStrictEqual(names.toSorted(), ["CreateCategory", "CreateHabit", "ListHabits", "LogHabit", "UndoEntry"])
+      assert.include(names, "CreateHabit")
+      assert.include(names, "LogHabit")
+      assert.notInclude(names, "CreateApiToken")
       assert.isTrue(listed.result.tools.find((tool) => tool.name === "ListHabits")?.annotations?.readOnlyHint === true)
 
       const created = yield* Schema.decodeEffect(ToolCall)(
@@ -178,13 +262,26 @@ describe("Routes", () => {
           {
             id: 3,
             method: "tools/call",
-            params: { name: "CreateCategory", arguments: { name: "Reading", color: "#224488" } }
+            params: { name: "CreateCategory", arguments: { name: "Reading", hue: "clay" } }
           },
           opened.session ?? undefined
         )).body
       )
       assert.notStrictEqual(created.result.isError, true)
-      assert.strictEqual(JSON.stringify(created.result.structuredContent).includes('"name":"Reading"'), true)
+      assert.include(JSON.stringify(created.result.structuredContent), '"name":"Reading"')
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("serves the client for any page and reports health", () =>
+    Effect.gen(function* () {
+      const fetch = yield* server
+
+      const index = yield* Effect.promise(() => fetch("/today", { headers: { accept: "text/html" } }))
+      const health = yield* Effect.promise(() => fetch("/healthz"))
+
+      assert.strictEqual(index.status, 200)
+      assert.include(yield* Effect.promise(() => index.text()), "<title>habits</title>")
+      assert.strictEqual(yield* Effect.promise(() => health.text()), "ok")
     }).pipe(Effect.provide(TestServices))
   )
 })

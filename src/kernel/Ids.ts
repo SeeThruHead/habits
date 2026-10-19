@@ -28,3 +28,6 @@ export type SessionId = typeof SessionId.Type
 
 export const OutboxId = Uuid7.pipe(Schema.brand("OutboxId"))
 export type OutboxId = typeof OutboxId.Type
+
+export const BoardId = Uuid7.pipe(Schema.brand("BoardId"))
+export type BoardId = typeof BoardId.Type

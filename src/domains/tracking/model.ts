@@ -26,6 +26,29 @@ export class EntryNotFound extends Schema.TaggedError<EntryNotFound, { readonly 
   { entryId: EntryId }
 ) {}
 
+export class NotUndoable extends Schema.TaggedError<NotUndoable, { readonly brand: unique symbol }>()("NotUndoable", {
+  entryId: EntryId
+}) {
+  override get message() {
+    return "An undo can't be undone; log the habit again instead"
+  }
+}
+
+export class NothingToUndo extends Schema.TaggedError<NothingToUndo, { readonly brand: unique symbol }>()(
+  "NothingToUndo",
+  { habitId: HabitId, forDay: Day }
+) {
+  override get message() {
+    return "There is nothing logged for that day to undo"
+  }
+}
+
+export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("Count"))
+export type Count = typeof Count.Type
+
+export const DayCount = Schema.Struct({ habitId: HabitId, day: Day, count: Count })
+export type DayCount = typeof DayCount.Type
+
 const retractedIds = (entries: ReadonlyArray<Entry>): ReadonlySet<EntryId> =>
   new Set(entries.flatMap((entry) => (entry.retracts === null ? [] : [entry.retracts])))
 

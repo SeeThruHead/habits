@@ -10,7 +10,7 @@ export const migrations = {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         name TEXT NOT NULL,
-        color TEXT NOT NULL,
+        hue TEXT NOT NULL,
         created_at TEXT NOT NULL,
         archived_at TEXT
       )
@@ -22,7 +22,15 @@ export const migrations = {
         category_id TEXT NOT NULL REFERENCES catalogue_categories (id),
         name TEXT NOT NULL,
         kind TEXT NOT NULL,
-        color TEXT NOT NULL,
+        measure TEXT NOT NULL,
+        target INTEGER NOT NULL,
+        unit TEXT NOT NULL,
+        per_week INTEGER NOT NULL,
+        rest_days INTEGER NOT NULL,
+        slot TEXT NOT NULL,
+        weight INTEGER NOT NULL,
+        streak INTEGER NOT NULL,
+        hue TEXT NOT NULL,
         created_at TEXT NOT NULL,
         archived_at TEXT
       )
@@ -37,5 +45,6 @@ export const migrations = {
       )
     `
     yield* sql`CREATE INDEX catalogue_habits_user ON catalogue_habits (user_id)`
+    yield* sql`CREATE INDEX catalogue_categories_user ON catalogue_categories (user_id)`
   })
 }

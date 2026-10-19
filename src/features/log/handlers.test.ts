@@ -1,153 +1,124 @@
 import { assert, describe, it } from "@effect/vitest"
-import { DateTime, Effect } from "effect"
-import { TestClock } from "effect/testing"
-import { asActor, atNow, now, signedIn, TestServices } from "../../../test/support.ts"
-import { CategoryName, Color, HabitName } from "../../domains/catalogue/model.ts"
+import { Effect } from "effect"
+import { asActor, at, atNow, givenCategory, givenHabit, now, signedIn, TestServices } from "../../../test/support.ts"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
-import { createCategory, createHabit } from "../habits/handlers.ts"
-import { logHabit, undoEntry } from "./handlers.ts"
+import { getCounts, historyDays, logHabit, undoEntry, undoLast } from "./handlers.ts"
 
-const phone = DeviceId.make("019a0000-0000-7000-8000-000000000001")
-const firstEntry = EntryId.make("019a0000-0000-7000-8000-0000000000e1")
-const undo = EntryId.make("019a0000-0000-7000-8000-0000000000e2")
+const missingHabit = HabitId.make("01900000-0000-7000-8000-000000000002")
 
-const pushUps = Effect.gen(function* () {
-  const fitness = yield* createCategory.run({
-    name: CategoryName.make("Fitness"),
-    color: Color.make("#3a7d44")
-  })
+const setUp = Effect.gen(function* () {
+  yield* atNow
+  const actor = yield* signedIn
+  const fitness = yield* givenCategory(actor.userId)
+  const gym = yield* givenHabit(actor.userId, fitness)
 
-  return yield* createHabit.run({
-    categoryId: fitness.id,
-    name: HabitName.make("Push-ups"),
-    kind: "do"
-  })
+  return { actor, gym, run: asActor(actor) }
 })
 
-const logToday = (habitId: HabitId, entryId: EntryId = firstEntry) =>
-  logHabit.run({
-    entryId,
-    habitId,
-    forDay: Day.make("2026-10-18"),
-    occurredAt: now,
-    deviceId: phone
-  })
-
-describe("LogHabit", () => {
-  it.effect("records a done entry for the day", () =>
+describe("log handlers", () => {
+  it.effect("log today by default and on a past day when asked", () =>
     Effect.gen(function* () {
-      yield* atNow
-      const actor = yield* signedIn
-      const entry = yield* Effect.gen(function* () {
-        const habit = yield* pushUps
+      const { gym, run } = yield* setUp
 
-        return yield* logToday(habit.id)
-      }).pipe(asActor(actor))
+      const today = yield* logHabit.run({ habitId: gym.id }).pipe(run)
+      const past = yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-01") }).pipe(run)
 
-      assert.strictEqual(entry.kind, "done")
-      assert.strictEqual(entry.forDay, "2026-10-18")
-      assert.isTrue(DateTime.Equivalence(entry.occurredAt, now))
+      assert.strictEqual(today.forDay, "2026-10-18")
+      assert.strictEqual(past.forDay, "2026-10-01")
+      assert.strictEqual(today.habitId, gym.id)
     }).pipe(Effect.provide(TestServices))
   )
 
-  it.effect("records the same entry id once", () =>
+  it.effect("count the day the user is living in, not the UTC date", () =>
     Effect.gen(function* () {
-      yield* atNow
-      const actor = yield* signedIn
-      const [first, second] = yield* Effect.gen(function* () {
-        const habit = yield* pushUps
+      const { gym, run } = yield* setUp
+      yield* at("2026-10-19T05:30:00Z")
 
-        return [yield* logToday(habit.id), yield* logToday(habit.id)] as const
-      }).pipe(asActor(actor))
+      const entry = yield* logHabit.run({ habitId: gym.id }).pipe(run)
+
+      assert.strictEqual(entry.forDay, "2026-10-18")
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("keep the caller's ids so a retried tap is recorded once", () =>
+    Effect.gen(function* () {
+      const { gym, run } = yield* setUp
+      const tap = {
+        habitId: gym.id,
+        entryId: EntryId.make("01900000-0000-7000-8000-0000000000e1"),
+        deviceId: DeviceId.make("01900000-0000-7000-8000-0000000000d1"),
+        occurredAt: now
+      }
+
+      const first = yield* logHabit.run(tap).pipe(run)
+      const second = yield* logHabit.run(tap).pipe(run)
+      const counts = yield* getCounts.run({}).pipe(run)
 
       assert.deepStrictEqual(first, second)
-    }).pipe(Effect.provide(TestServices))
-  )
-
-  it.effect("fails with HabitNotFound for a habit the user does not own", () =>
-    Effect.gen(function* () {
-      yield* atNow
-      const actor = yield* signedIn
-      const error = yield* logToday(HabitId.make("019a0000-0000-7000-8000-0000000000ff")).pipe(
-        asActor(actor),
-        Effect.flip
+      assert.deepStrictEqual(
+        counts.counts.map((row) => row.count),
+        [1]
       )
-
-      assert.strictEqual(error._tag, "HabitNotFound")
     }).pipe(Effect.provide(TestServices))
   )
 
-  it.effect("fails with FutureDay for a day after today in the user's time zone", () =>
+  it.effect("refuse unknown habits and future days", () =>
     Effect.gen(function* () {
-      yield* atNow
-      const actor = yield* signedIn
-      const error = yield* Effect.gen(function* () {
-        const habit = yield* pushUps
+      const { gym, run } = yield* setUp
 
-        return yield* logHabit.run({
-          entryId: firstEntry,
-          habitId: habit.id,
-          forDay: Day.make("2026-10-19"),
-          occurredAt: now,
-          deviceId: phone
-        })
-      }).pipe(asActor(actor), Effect.flip)
+      const unknown = yield* logHabit.run({ habitId: missingHabit }).pipe(run, Effect.flip)
+      const future = yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-19") }).pipe(run, Effect.flip)
+      const undoUnknown = yield* undoLast.run({ habitId: missingHabit }).pipe(run, Effect.flip)
 
-      assert.deepStrictEqual(error._tag === "FutureDay" ? [error.forDay, error.today] : [], [
-        "2026-10-19",
-        "2026-10-18"
-      ])
+      assert.strictEqual(unknown._tag, "HabitNotFound")
+      assert.strictEqual(future._tag, "FutureDay")
+      assert.strictEqual(undoUnknown._tag, "HabitNotFound")
     }).pipe(Effect.provide(TestServices))
   )
 
-  it.effect("treats 1:30 AM in Toronto as the previous day because of the 2 AM cutoff", () =>
+  it.effect("undo the last tap of today, or a specific entry", () =>
     Effect.gen(function* () {
-      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-18T05:30:00Z")))
-      const actor = yield* signedIn
-      const error = yield* Effect.gen(function* () {
-        const habit = yield* pushUps
+      const { gym, run } = yield* setUp
+      const first = yield* logHabit.run({ habitId: gym.id }).pipe(run)
+      yield* logHabit.run({ habitId: gym.id }).pipe(run)
+      const old = yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-10") }).pipe(run)
 
-        return yield* logToday(habit.id)
-      }).pipe(asActor(actor), Effect.flip)
+      yield* undoLast.run({ habitId: gym.id }).pipe(run)
+      yield* undoEntry.run({ retracts: old.id }).pipe(run)
+      const counts = yield* getCounts.run({}).pipe(run)
+      const nothing = yield* undoLast.run({ habitId: gym.id, forDay: Day.make("2026-10-10") }).pipe(run, Effect.flip)
 
-      assert.deepStrictEqual(error._tag === "FutureDay" ? error.today : null, "2026-10-17")
-    }).pipe(Effect.provide(TestServices))
-  )
-})
-
-describe("UndoEntry", () => {
-  it.effect("records a retraction pointing at the original entry", () =>
-    Effect.gen(function* () {
-      yield* atNow
-      const actor = yield* signedIn
-      const retraction = yield* Effect.gen(function* () {
-        const habit = yield* pushUps
-        yield* logToday(habit.id)
-
-        return yield* undoEntry.run({
-          entryId: undo,
-          retracts: firstEntry,
-          occurredAt: now,
-          deviceId: phone
-        })
-      }).pipe(asActor(actor))
-
-      assert.strictEqual(retraction.kind, "retracted")
-      assert.strictEqual(retraction.retracts, firstEntry)
-      assert.strictEqual(retraction.forDay, "2026-10-18")
+      assert.deepStrictEqual(
+        counts.counts.map((row) => `${row.day} ${row.count}`),
+        ["2026-10-18 1"]
+      )
+      assert.strictEqual(nothing._tag, "NothingToUndo")
+      assert.strictEqual(first.kind, "done")
     }).pipe(Effect.provide(TestServices))
   )
 
-  it.effect("fails with EntryNotFound for an unknown entry", () =>
+  it.effect("count the last 26 weeks by default and any window when asked", () =>
     Effect.gen(function* () {
-      yield* atNow
-      const actor = yield* signedIn
-      const error = yield* undoEntry
-        .run({ entryId: undo, retracts: firstEntry, occurredAt: now, deviceId: phone })
-        .pipe(asActor(actor), Effect.flip)
+      const { gym, run } = yield* setUp
+      yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-04-01") }).pipe(run)
+      yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-01") }).pipe(run)
 
-      assert.strictEqual(error._tag, "EntryNotFound")
+      const recent = yield* getCounts.run({}).pipe(run)
+      const window = yield* getCounts.run({ from: Day.make("2026-01-01"), to: Day.make("2026-06-30") }).pipe(run)
+
+      assert.strictEqual(recent.today, "2026-10-18")
+      assert.strictEqual(recent.to, "2026-10-18")
+      assert.strictEqual(historyDays, 182)
+      assert.strictEqual(recent.from, "2026-04-19")
+      assert.deepStrictEqual(
+        recent.counts.map((row) => row.day),
+        ["2026-10-01"]
+      )
+      assert.deepStrictEqual(
+        window.counts.map((row) => row.day),
+        ["2026-04-01"]
+      )
     }).pipe(Effect.provide(TestServices))
   )
 })

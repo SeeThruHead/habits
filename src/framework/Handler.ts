@@ -11,13 +11,18 @@ export type Handler<A extends Action.Definition, R> = {
   ) => Effect.Effect<Action.Success<A>, Action.Failure<A>, R | Actor | SqlClient.SqlClient | Outbox>
 }
 
+export const transaction = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+  const sql = yield* SqlClient.SqlClient
+
+  return yield* sql.withTransaction(effect).pipe(Effect.catchIf(SqlError.isSqlError, (error) => Effect.die(error)))
+})
+
 export const make = <A extends Action.Definition, R>(
   action: A,
   body: (input: Action.Input<A>) => Effect.Effect<Action.Success<A>, Action.Failure<A>, R>
 ): Handler<A, R> => ({
   action,
   run: Effect.fn(action.name)(function* (input: Action.Input<A>) {
-    const sql = yield* SqlClient.SqlClient
     const actor = yield* Actor
     const outbox = yield* Outbox
 
@@ -26,9 +31,7 @@ export const make = <A extends Action.Definition, R>(
       "habits.action.kind": action.kind
     })
 
-    const result = yield* sql
-      .withTransaction(body(input))
-      .pipe(Effect.catchIf(SqlError.isSqlError, (error) => Effect.die(error)))
+    const result = yield* transaction(body(input))
 
     yield* action.kind === "command" ? outbox.wake : Effect.void
 

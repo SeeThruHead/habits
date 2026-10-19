@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { offendingLines } from "./attribution.ts"
+import { main, offendingLines } from "./attribution.ts"
 
 const git = (args: ReadonlyArray<string>) =>
   Effect.tryPromise(() => new Response(Bun.spawn(["git", ...args], { stdout: "pipe", stderr: "ignore" }).stdout).text())
@@ -48,6 +48,40 @@ describe("AI attribution guard", () => {
       const history = yield* git(["log", "--format=%B"])
 
       assert.deepStrictEqual(offendingLines(history), [])
+    })
+  )
+})
+
+const messageFile = (text: string) =>
+  Effect.promise(async () => {
+    const path = `${import.meta.dir}/../node_modules/.cache/attribution-${text.length}-${text.charCodeAt(0)}.txt`
+    await Bun.write(path, text)
+
+    return path
+  })
+
+describe("attribution commit hook", () => {
+  it.effect("accepts an ordinary message and rejects one with an AI trailer", () =>
+    Effect.gen(function* () {
+      const clean = yield* messageFile("Add habit groups\n")
+      const tainted = yield* messageFile("Add habit groups\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n")
+
+      yield* main(["bun", "hook", clean])
+      const error = yield* main(["bun", "hook", tainted]).pipe(Effect.flip)
+
+      assert.strictEqual(error._tag, "AttributionFound")
+      assert.include(error.message, "Co-Authored-By: Claude")
+    })
+  )
+
+  it.effect("explains a missing argument and an unreadable file", () =>
+    Effect.gen(function* () {
+      const usage = yield* main(["bun", "hook"]).pipe(Effect.flip)
+      const unreadable = yield* main(["bun", "hook", "/nonexistent/COMMIT_EDITMSG"]).pipe(Effect.flip)
+
+      assert.strictEqual(usage._tag, "Usage")
+      assert.include(usage.message, "<commit-message-file>")
+      assert.strictEqual(unreadable._tag, "MessageUnreadable")
     })
   )
 })

@@ -126,7 +126,12 @@ export class Outbox extends Context.Service<
     Effect.gen(function* () {
       const outbox = yield* Outbox
 
-      yield* outbox.waitForWork.pipe(Effect.andThen(outbox.deliverDue), Effect.forever, Effect.forkScoped)
+      yield* outbox.waitForWork.pipe(
+        Effect.andThen(outbox.deliverDue),
+        Effect.catchDefect((defect) => Effect.logError("Outbox round failed; retrying on the next wake", defect)),
+        Effect.forever,
+        Effect.forkScoped
+      )
     })
   )
 }

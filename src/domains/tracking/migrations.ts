@@ -20,5 +20,7 @@ export const migrations = {
       )
     `
     yield* sql`CREATE INDEX tracking_entries_user_habit ON tracking_entries (user_id, habit_id, for_day)`
+    yield* sql`CREATE INDEX tracking_entries_user_day ON tracking_entries (user_id, for_day)`
+    yield* sql`CREATE INDEX tracking_entries_retracts ON tracking_entries (user_id, retracts)`
   })
 }

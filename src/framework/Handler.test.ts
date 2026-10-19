@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Context, Effect, Layer, Ref, Schema } from "effect"
+import { Context, Effect, Exit, Layer, Ref, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { asActor, atNow, Infrastructure, signedIn } from "../../test/support.ts"
+import { asActor, atNow, breakTable, Infrastructure, signedIn } from "../../test/support.ts"
 import { Catalogue } from "../domains/catalogue/Catalogue.ts"
-import { CategoryName, Color } from "../domains/catalogue/model.ts"
+import { CategoryName } from "../domains/catalogue/model.ts"
 import { Identity } from "../domains/identity/Identity.ts"
 import { Actor } from "../kernel/Actor.ts"
 import * as Action from "./Action.ts"
@@ -31,7 +31,7 @@ const probe = Handler.make(
 
     yield* catalogue.createCategory(actor.userId, {
       name: input.name,
-      color: Color.make("#112233")
+      hue: "sage"
     })
     yield* outbox.enqueue(Greeting, { to: input.name })
     if (input.fail) return yield* new ProbeFailed()
@@ -91,6 +91,32 @@ describe("Handler.make", () => {
       assert.strictEqual(yield* outbox.deliverDue, 1)
       assert.deepStrictEqual(yield* Ref.get(delivered), ["Fitness"])
       assert.strictEqual(yield* outbox.deliverDue, 0)
+    }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("rolls back the handler's writes when its outbox row can't be stored", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const actor = yield* signedIn
+      yield* breakTable("framework_outbox")
+
+      const exit = yield* probe
+        .run({ name: CategoryName.make("Fitness"), fail: false })
+        .pipe(asActor(actor), Effect.exit)
+
+      assert.isTrue(Exit.hasDies(exit))
+      assert.strictEqual(yield* count("catalogue_categories"), 0)
+    }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("turns a database fault outside a handler into a defect, not a user error", () =>
+    Effect.gen(function* () {
+      yield* breakTable("catalogue_categories")
+      const sql = yield* SqlClient.SqlClient
+
+      const exit = yield* Handler.transaction(sql`SELECT * FROM catalogue_categories`).pipe(Effect.exit)
+
+      assert.isTrue(Exit.hasDies(exit))
     }).pipe(Effect.provide(TestLayer))
   )
 })

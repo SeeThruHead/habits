@@ -1,5 +1,33 @@
 import { RpcGroup } from "effect/rpc"
-import { CreateCategory, CreateHabit, ListHabits } from "../features/habits/contract.ts"
-import { LogHabit, UndoEntry } from "../features/log/contract.ts"
+import { CreateApiToken, GetProfile, RevokeApiToken, UpdatePreferences } from "../features/account/contract.ts"
+import { CreateBoard, DeleteBoard, ListBoards, SaveBoard } from "../features/dashboards/contract.ts"
+import {
+  ArchiveHabit,
+  CreateCategory,
+  CreateHabit,
+  ListHabits,
+  UpdateCategory,
+  UpdateHabit
+} from "../features/habits/contract.ts"
+import { GetCounts, LogHabit, UndoEntry, UndoLast } from "../features/log/contract.ts"
 
-export const Api = RpcGroup.make(CreateCategory.rpc, CreateHabit.rpc, ListHabits.rpc, LogHabit.rpc, UndoEntry.rpc)
+export const Api = RpcGroup.make(
+  GetProfile.rpc,
+  UpdatePreferences.rpc,
+  CreateApiToken.rpc,
+  RevokeApiToken.rpc,
+  CreateCategory.rpc,
+  UpdateCategory.rpc,
+  CreateHabit.rpc,
+  UpdateHabit.rpc,
+  ArchiveHabit.rpc,
+  ListHabits.rpc,
+  LogHabit.rpc,
+  UndoEntry.rpc,
+  UndoLast.rpc,
+  GetCounts.rpc,
+  ListBoards.rpc,
+  CreateBoard.rpc,
+  SaveBoard.rpc,
+  DeleteBoard.rpc
+)

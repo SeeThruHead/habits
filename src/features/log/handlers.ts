@@ -1,11 +1,14 @@
-import { DateTime, Effect } from "effect"
+import { Effect } from "effect"
 import { Catalogue } from "../../domains/catalogue/Catalogue.ts"
 import { Identity } from "../../domains/identity/Identity.ts"
 import { Tracking } from "../../domains/tracking/Tracking.ts"
 import * as Handler from "../../framework/Handler.ts"
 import { Actor } from "../../kernel/Actor.ts"
-import { dayOf } from "../../kernel/Day.ts"
-import { LogHabit, UndoEntry } from "./contract.ts"
+import { addDays } from "../../kernel/Day.ts"
+import { GetCounts, LogHabit, UndoEntry, UndoLast } from "./contract.ts"
+import { stampOf } from "./stamp.ts"
+
+export const historyDays = 26 * 7
 
 export const logHabit = Handler.make(
   LogHabit,
@@ -16,16 +19,14 @@ export const logHabit = Handler.make(
     const tracking = yield* Tracking
 
     const habit = yield* catalogue.requireHabit(actor.userId, input.habitId)
-    const clock = yield* identity.dayClock(actor.userId)
-    const now = yield* DateTime.now
+    const today = yield* identity.today(actor.userId)
+    const stamp = yield* stampOf(input)
 
     return yield* tracking.recordDone(actor.userId, {
-      entryId: input.entryId,
+      ...stamp,
       habitId: habit.id,
-      forDay: input.forDay,
-      occurredAt: input.occurredAt,
-      deviceId: input.deviceId,
-      today: dayOf(now, clock)
+      forDay: input.forDay ?? today,
+      today
     })
   })
 )
@@ -35,7 +36,40 @@ export const undoEntry = Handler.make(
   Effect.fnUntraced(function* (input) {
     const actor = yield* Actor
     const tracking = yield* Tracking
+    const stamp = yield* stampOf(input)
 
-    return yield* tracking.retract(actor.userId, input)
+    return yield* tracking.retract(actor.userId, { ...stamp, retracts: input.retracts })
+  })
+)
+
+export const undoLast = Handler.make(
+  UndoLast,
+  Effect.fnUntraced(function* (input) {
+    const actor = yield* Actor
+    const catalogue = yield* Catalogue
+    const identity = yield* Identity
+    const tracking = yield* Tracking
+
+    const habit = yield* catalogue.requireHabit(actor.userId, input.habitId)
+    const today = yield* identity.today(actor.userId)
+    const stamp = yield* stampOf(input)
+
+    return yield* tracking.undoLast(actor.userId, { ...stamp, habitId: habit.id, forDay: input.forDay ?? today })
+  })
+)
+
+export const getCounts = Handler.make(
+  GetCounts,
+  Effect.fnUntraced(function* (input) {
+    const actor = yield* Actor
+    const identity = yield* Identity
+    const tracking = yield* Tracking
+
+    const today = yield* identity.today(actor.userId)
+    const to = input.to ?? today
+    const from = input.from ?? addDays(to, -historyDays)
+    const counts = yield* tracking.dayCounts(actor.userId, { from, to })
+
+    return { today, from, to, counts }
   })
 )

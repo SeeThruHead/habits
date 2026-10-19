@@ -1,14 +1,17 @@
-import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
+import { Cause, Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
+import { Day } from "../../kernel/Day.ts"
 import { EntryId, HabitId, UserId } from "../../kernel/Ids.ts"
-import { Entry } from "./model.ts"
+import { Count, DayCount, Entry } from "./model.ts"
 
 export class TrackingRepoError extends Schema.TaggedError<TrackingRepoError, { readonly brand: unique symbol }>()(
   "TrackingRepoError",
   { cause: Schema.Defect() }
 ) {}
 
-const repoError = Effect.mapError((cause: SqlError.SqlError | Schema.SchemaError) => new TrackingRepoError({ cause }))
+const repoError = Effect.mapError(
+  (cause: SqlError.SqlError | Schema.SchemaError | Cause.NoSuchElementError) => new TrackingRepoError({ cause })
+)
 
 const schemaVersion = 1
 
@@ -36,9 +39,11 @@ const toEntry = (row: typeof EntryRow.Type) =>
 export class TrackingRepo extends Context.Service<
   TrackingRepo,
   {
-    insertEntry(userId: UserId, entry: Entry, now: DateTime.Utc): Effect.Effect<void, TrackingRepoError>
+    insertEntry(userId: UserId, entry: Entry, now: DateTime.Utc): Effect.Effect<Entry, TrackingRepoError>
     findEntry(userId: UserId, id: EntryId): Effect.Effect<Option.Option<Entry>, TrackingRepoError>
     entriesFor(userId: UserId, habitId: HabitId): Effect.Effect<ReadonlyArray<Entry>, TrackingRepoError>
+    latestActive(userId: UserId, habitId: HabitId, day: Day): Effect.Effect<Option.Option<Entry>, TrackingRepoError>
+    dayCounts(userId: UserId, from: Day, to: Day): Effect.Effect<ReadonlyArray<DayCount>, TrackingRepoError>
   }
 >()("habits/domains/tracking/TrackingRepo") {
   static readonly layer: Layer.Layer<TrackingRepo, never, SqlClient.SqlClient> = Layer.effect(
@@ -52,11 +57,41 @@ export class TrackingRepo extends Context.Service<
         execute: ({ userId, id }) => sql`SELECT * FROM tracking_entries WHERE user_id = ${userId} AND id = ${id}`
       })
 
+      const storedEntry = SqlSchema.findOne({
+        Request: Schema.Struct({ userId: UserId, id: EntryId }),
+        Result: EntryRow,
+        execute: ({ userId, id }) => sql`SELECT * FROM tracking_entries WHERE user_id = ${userId} AND id = ${id}`
+      })
+
       const entriesOf = SqlSchema.findAll({
         Request: Schema.Struct({ userId: UserId, habitId: HabitId }),
         Result: EntryRow,
         execute: ({ userId, habitId }) =>
-          sql`SELECT * FROM tracking_entries WHERE user_id = ${userId} AND habit_id = ${habitId} ORDER BY occurred_at`
+          sql`SELECT * FROM tracking_entries WHERE user_id = ${userId} AND habit_id = ${habitId} ORDER BY occurred_at, rowid`
+      })
+
+      const latestOf = SqlSchema.findOneOption({
+        Request: Schema.Struct({ userId: UserId, habitId: HabitId, day: Day }),
+        Result: EntryRow,
+        execute: ({ userId, habitId, day }) => sql`
+          SELECT * FROM tracking_entries e
+          WHERE e.user_id = ${userId} AND e.habit_id = ${habitId} AND e.for_day = ${day} AND e.kind = 'done'
+            AND NOT EXISTS (SELECT 1 FROM tracking_entries r WHERE r.user_id = e.user_id AND r.retracts = e.id)
+          ORDER BY e.occurred_at DESC, e.rowid DESC
+          LIMIT 1
+        `
+      })
+
+      const countsOf = SqlSchema.findAll({
+        Request: Schema.Struct({ userId: UserId, from: Day, to: Day }),
+        Result: Schema.Struct({ habit_id: HabitId, for_day: Day, count: Count }),
+        execute: ({ userId, from, to }) => sql`
+          SELECT e.habit_id, e.for_day, COUNT(*) AS count FROM tracking_entries e
+          WHERE e.user_id = ${userId} AND e.kind = 'done' AND e.for_day BETWEEN ${from} AND ${to}
+            AND NOT EXISTS (SELECT 1 FROM tracking_entries r WHERE r.user_id = e.user_id AND r.retracts = e.id)
+          GROUP BY e.habit_id, e.for_day
+          ORDER BY e.for_day, e.habit_id
+        `
       })
 
       const insertEntry = Effect.fn("TrackingRepo.insertEntry")(function* (
@@ -72,6 +107,8 @@ export class TrackingRepo extends Context.Service<
              ${DateTime.formatIso(entry.occurredAt)}, ${DateTime.formatIso(now)}, ${entry.deviceId},
              ${entry.retracts}, ${schemaVersion})
         `
+
+        return yield* toEntry(yield* storedEntry({ userId, id: entry.id }))
       }, repoError)
 
       const findEntry = Effect.fn("TrackingRepo.findEntry")(function* (userId: UserId, id: EntryId) {
@@ -87,7 +124,24 @@ export class TrackingRepo extends Context.Service<
         return yield* Effect.forEach(rows, toEntry)
       }, repoError)
 
-      return TrackingRepo.of({ insertEntry, findEntry, entriesFor })
+      const latestActive = Effect.fn("TrackingRepo.latestActive")(function* (
+        userId: UserId,
+        habitId: HabitId,
+        day: Day
+      ) {
+        const row = yield* latestOf({ userId, habitId, day })
+        if (Option.isNone(row)) return Option.none<Entry>()
+
+        return Option.some(yield* toEntry(row.value))
+      }, repoError)
+
+      const dayCounts = Effect.fn("TrackingRepo.dayCounts")(function* (userId: UserId, from: Day, to: Day) {
+        const rows = yield* countsOf({ userId, from, to })
+
+        return rows.map((row) => ({ habitId: row.habit_id, day: row.for_day, count: row.count }))
+      }, repoError)
+
+      return TrackingRepo.of({ insertEntry, findEntry, entriesFor, latestActive, dayCounts })
     })
   )
 }

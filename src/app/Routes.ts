@@ -1,14 +1,17 @@
-import { Layer } from "effect"
+import { Layer, Option } from "effect"
 import { McpProtocol, McpServer } from "effect/ai"
-import { HttpRouter, HttpServerResponse } from "effect/http"
+import { HttpRouter, HttpServerResponse, HttpStaticServer } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { Catalogue } from "../domains/catalogue/Catalogue.ts"
+import { Dashboards } from "../domains/dashboards/Dashboards.ts"
 import { Identity } from "../domains/identity/Identity.ts"
 import { IdentityRepo } from "../domains/identity/IdentityRepo.ts"
+import { Passwords } from "../domains/identity/Passwords.ts"
 import { Tracking } from "../domains/tracking/Tracking.ts"
 import * as Authentication from "../framework/Authentication.ts"
 import { Outbox } from "../framework/Outbox.ts"
 import { OutboxRepo } from "../framework/OutboxRepo.ts"
+import * as AccountRoutes from "./AccountRoutes.ts"
 import { Api } from "./Api.ts"
 import { RpcHandlers, ToolHandlers } from "./Handlers.ts"
 import { Tools } from "./Tools.ts"
@@ -37,16 +40,36 @@ const Health = HttpRouter.add("GET", "/healthz", HttpServerResponse.text("ok"))
 const Domains = Layer.mergeAll(
   Catalogue.layer,
   Tracking.layer,
+  Dashboards.layer,
   Identity.layerNoDeps,
   Identity.actorResolverNoDeps
 ).pipe(Layer.provide(IdentityRepo.layer))
 
 const Framework = Outbox.layer([]).pipe(Layer.provide(OutboxRepo.layer))
 
-export const Services = Layer.mergeAll(Domains, Framework)
+export const ServicesWith = (passwords: Layer.Layer<Passwords>) =>
+  Layer.mergeAll(Domains, Framework).pipe(Layer.provide(passwords))
+
+export const Services = ServicesWith(Passwords.bun)
 
 export const Workers = Outbox.worker.pipe(Layer.provide(Framework))
 
-export const Routes = Layer.mergeAll(Rpc, Mcp, Health).pipe(Layer.provide(Services))
+export type Options = {
+  readonly cookie: AccountRoutes.CookiePolicy
+  readonly clientRoot: Option.Option<string>
+}
 
-export const App = Layer.mergeAll(HttpRouter.serve(Routes), Workers)
+const Client = (root: Option.Option<string>) =>
+  Option.match(root, {
+    onNone: () => Layer.empty,
+    onSome: (path) => HttpStaticServer.layer({ root: path, spa: true })
+  })
+
+export const RoutesWith = (options: Options) =>
+  Layer.mergeAll(Rpc, Mcp, Health, AccountRoutes.layer(options.cookie), Client(options.clientRoot)).pipe(
+    Layer.provide(Services)
+  )
+
+export const Routes = RoutesWith({ cookie: { secure: false }, clientRoot: Option.none() })
+
+export const App = (options: Options) => Layer.mergeAll(HttpRouter.serve(RoutesWith(options)), Workers)

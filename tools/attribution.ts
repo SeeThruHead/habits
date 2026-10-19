@@ -1,4 +1,3 @@
-import { BunRuntime } from "@effect/platform-bun"
 import { Effect, Schema } from "effect"
 
 export class AttributionFound extends Schema.TaggedError<AttributionFound, { readonly brand: unique symbol }>()(
@@ -12,7 +11,7 @@ export class AttributionFound extends Schema.TaggedError<AttributionFound, { rea
 
 export class Usage extends Schema.TaggedError<Usage, { readonly brand: unique symbol }>()("Usage", {}) {
   override get message() {
-    return "usage: bun tools/attribution.ts <commit-message-file>"
+    return "usage: bun tools/attribution-hook.ts <commit-message-file>"
   }
 }
 
@@ -39,11 +38,9 @@ export const checkMessageFile = Effect.fn("attribution.checkMessageFile")(functi
   if (lines.length > 0) return yield* new AttributionFound({ lines })
 })
 
-const main = Effect.gen(function* () {
-  const path = Bun.argv[2]
+export const main = Effect.fn("attribution.main")(function* (argv: ReadonlyArray<string>) {
+  const path = argv[2]
   if (path === undefined) return yield* new Usage()
 
   yield* checkMessageFile(path)
 })
-
-if (import.meta.main) BunRuntime.runMain(main)
