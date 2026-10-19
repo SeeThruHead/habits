@@ -10,6 +10,7 @@ import {
   UpdateHabit
 } from "../features/habits/contract.ts"
 import { GetCounts, LogHabit, UndoEntry, UndoLast } from "../features/log/contract.ts"
+import { GetProgress } from "../features/progress/contract.ts"
 
 export const Api = RpcGroup.make(
   GetProfile.rpc,
@@ -26,6 +27,7 @@ export const Api = RpcGroup.make(
   UndoEntry.rpc,
   UndoLast.rpc,
   GetCounts.rpc,
+  GetProgress.rpc,
   ListBoards.rpc,
   CreateBoard.rpc,
   SaveBoard.rpc,

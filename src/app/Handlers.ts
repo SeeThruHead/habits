@@ -10,6 +10,7 @@ import {
   updateHabit
 } from "../features/habits/handlers.ts"
 import { getCounts, logHabit, undoEntry, undoLast } from "../features/log/handlers.ts"
+import { getProgress } from "../features/progress/handlers.ts"
 import * as Transport from "../framework/Transport.ts"
 import { Api } from "./Api.ts"
 import { Tools } from "./Tools.ts"
@@ -29,6 +30,7 @@ export const RpcHandlers = Api.toLayer({
   UndoEntry: undoEntry.run,
   UndoLast: undoLast.run,
   GetCounts: getCounts.run,
+  GetProgress: getProgress.run,
   ListBoards: listBoards.run,
   CreateBoard: createBoard.run,
   SaveBoard: saveBoard.run,
@@ -49,6 +51,7 @@ export const ToolHandlers = Tools.toLayer(
     UndoEntry: Transport.tool(undoEntry),
     UndoLast: Transport.tool(undoLast),
     GetCounts: Transport.tool(getCounts),
+    GetProgress: Transport.tool(getProgress),
     ListBoards: Transport.tool(listBoards),
     CreateBoard: Transport.tool(createBoard),
     SaveBoard: Transport.tool(saveBoard),

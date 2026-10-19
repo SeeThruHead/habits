@@ -1,0 +1,27 @@
+import { Schema } from "effect"
+import * as Action from "../../framework/Action.ts"
+import { Day } from "../../kernel/Day.ts"
+import { HabitId } from "../../kernel/Ids.ts"
+
+export const Standing = Schema.Literals(["Untracked", "Done", "Partial", "Missed", "Resting", "Clean", "Slipped"])
+
+export const HabitProgress = Schema.Struct({
+  habitId: HabitId,
+  name: Schema.String,
+  kind: Schema.Literals(["do", "avoid"]),
+  trackedSince: Day,
+  today: Standing,
+  streak: Schema.Int,
+  doneThisWeek: Schema.Int,
+  perWeek: Schema.Int,
+  score: Schema.NullOr(Schema.Int)
+})
+export type HabitProgress = typeof HabitProgress.Type
+
+export const GetProgress = Action.query("GetProgress", {
+  description:
+    "How each habit is going: how it stands today (Done, Partial, Missed, Resting, Clean, Slipped, or Untracked before trackedSince), its streak (days in a row, or clean days for an avoided habit), how many times it was done this week against perWeek, and its score over the last four weeks as a percentage of the days it was tracked. Pass habitId for just one.",
+  input: { habitId: Schema.optionalKey(HabitId) },
+  success: Schema.Array(HabitProgress),
+  error: Schema.Never
+})

@@ -10,6 +10,7 @@ import {
   UpdateHabit
 } from "../features/habits/contract.ts"
 import { GetCounts, LogHabit, UndoEntry, UndoLast } from "../features/log/contract.ts"
+import { GetProgress } from "../features/progress/contract.ts"
 
 export const Tools = Toolkit.make(
   GetProfile.tool,
@@ -24,6 +25,7 @@ export const Tools = Toolkit.make(
   UndoEntry.tool,
   UndoLast.tool,
   GetCounts.tool,
+  GetProgress.tool,
   ListBoards.tool,
   CreateBoard.tool,
   SaveBoard.tool,
