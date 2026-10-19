@@ -144,6 +144,15 @@ const checkSource = (context: Context) => (node: Node) => {
   context.report({ node, message })
 }
 
+const locatorMethods = /^(getBy[A-Z]\w*|locator|first|last|nth|filter)$/
+
+const isLocator = (node: unknown): boolean => {
+  if (field(node, "type") !== "CallExpression") return false
+  const property = nameOf(field(field(node, "callee"), "property"))
+
+  return property !== undefined && locatorMethods.test(property)
+}
+
 const mutatingMethods = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin"])
 
 const isModuleName = (name: string | undefined): boolean => name !== undefined && /^[A-Z]/.test(name)
@@ -234,6 +243,7 @@ const rules: Readonly<Record<string, Rule>> = {
         })
       if (parts.property === undefined || !mutatingMethods.has(parts.property)) return
       if (isModuleName(parts.object)) return
+      if (parts.property === "fill" && isLocator(field(callee, "object"))) return
 
       context.report({
         node,
