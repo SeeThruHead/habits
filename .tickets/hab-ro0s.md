@@ -1,6 +1,6 @@
 ---
 id: hab-ro0s
-status: open
+status: in_progress
 deps: [hab-ntpo, hab-n8hh]
 links: [hab-zj1l, hab-oo26]
 created: 2026-10-19T13:12:03Z
@@ -17,3 +17,9 @@ Supersedes hab-zj1l. domains/progress owns its input types (Rules, count lookup)
 
 TDD: unit + property tests (untracked days never change a score, combine associative, streak never passes trackedSince). E2E: avoid streak shows 'N days clean'; a habit added today is not scored for earlier days. Spans show GetProgress down to sqlite.
 
+
+## Notes
+
+**2026-10-19T13:55:56Z**
+
+Code done and committed (8710627..079bf57): progress modules, trackedSince end to end, avoid streak default, client on progress results, GetProgress. Left: production data fix after deploy (Alcohol trackedSince 2026-10-11 + streak on; other habits min(created, earliest entry) is already what the migration plus coverDay produce for steps since Oct 12 was logged). Filed hab-l78d for weekly scoring.
