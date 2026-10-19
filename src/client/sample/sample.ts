@@ -104,6 +104,7 @@ const habitOf = (spec: Spec, index: number): Habit => {
     weight: Weight.make(spec.weight ?? 1),
     streak: spec.streak ?? false,
     hue: owner?.hue ?? "sage",
+    trackedSince: from,
     archived: false
   }
 }

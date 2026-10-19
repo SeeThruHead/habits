@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Arbitrary, DateTime, Exit, Schema } from "effect"
-import { Day, DayCutoffHour, TimeZoneName, addDays, dayOf, daysBetween, isAfter, weekStart } from "./Day.ts"
+import { Day, DayCutoffHour, TimeZoneName, addDays, dayOf, daysBetween, earliest, isAfter, weekStart } from "./Day.ts"
 import type { DayClock } from "./Day.ts"
 
 const epoch = Day.make("2000-01-01")
@@ -66,5 +66,10 @@ describe("TimeZoneName", () => {
 
     assert.isTrue(Exit.isFailure(result))
     assert.include(String(result), "unknown IANA time zone")
+  })
+
+  it("the earliest of some days is the first one on the calendar", () => {
+    assert.strictEqual(earliest(Day.make("2026-10-18"), [Day.make("2026-10-20"), Day.make("2026-01-02")]), "2026-01-02")
+    assert.strictEqual(earliest(Day.make("2026-10-18"), []), "2026-10-18")
   })
 })

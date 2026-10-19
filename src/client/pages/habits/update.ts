@@ -6,6 +6,7 @@ import { HabitConfig } from "../../../domains/catalogue/Habit.ts"
 import { Hue } from "../../../domains/catalogue/Hue.ts"
 import type { Category } from "../../../domains/catalogue/Category.ts"
 import type { Habit } from "../../../domains/catalogue/Habit.ts"
+import type { Day } from "../../../kernel/Day.ts"
 import { CategoryId, HabitId } from "../../../kernel/Ids.ts"
 import * as Editor from "./editor/draft.ts"
 
@@ -45,7 +46,11 @@ export type OutMessage = typeof OutMessage.Type
 
 export type Return = Update.ReturnWithOutMessage<Model, Message, OutMessage>
 
-export type Context = { readonly habits: ReadonlyArray<Habit>; readonly categories: ReadonlyArray<Category> }
+export type Context = {
+  readonly habits: ReadonlyArray<Habit>
+  readonly categories: ReadonlyArray<Category>
+  readonly today: Day
+}
 
 const opened = (model: Model, context: Context, id: HabitId): Model => ({
   ...model,
@@ -105,7 +110,7 @@ const editCategory = (model: Model, change: Partial<CategoryDraft>): Model => ({
 export const update = (model: Model, message: Message, context: Context): Return =>
   Message.match<Return>(message, {
     OpenedHabit: ({ id }) => ({ model: opened(model, context, id) }),
-    StartedNew: () => ({ model: { ...model, draft: Option.some(Editor.blank(context.categories)) } }),
+    StartedNew: () => ({ model: { ...model, draft: Option.some(Editor.blank(context.categories, context.today)) } }),
     Cancelled: () => ({ model: { ...model, draft: Option.none() } }),
     Saved: () => saved(model),
     Archived: () => archived(model),

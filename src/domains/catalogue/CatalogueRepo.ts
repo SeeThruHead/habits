@@ -1,5 +1,6 @@
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
+import { Day } from "../../kernel/Day.ts"
 import { AuditId, CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
 import { Category, CategoryName } from "./Category.ts"
 import { Change } from "./Change.ts"
@@ -29,6 +30,7 @@ const HabitRow = Schema.Struct({
   weight: Weight,
   streak: Schema.Int,
   hue: Hue,
+  tracked_since: Day,
   archived_at: Schema.NullOr(Schema.String)
 })
 
@@ -46,6 +48,7 @@ const toHabit = (row: typeof HabitRow.Type): Habit => ({
   weight: row.weight,
   streak: row.streak === 1,
   hue: row.hue,
+  trackedSince: row.tracked_since,
   archived: row.archived_at !== null
 })
 
@@ -138,11 +141,11 @@ export class CatalogueRepo extends Context.Service<
       ) {
         yield* sql`
           INSERT INTO catalogue_habits
-            (id, user_id, category_id, name, kind, measure, target, unit, per_week, rest_days, slot, weight, streak, hue, created_at)
+            (id, user_id, category_id, name, kind, measure, target, unit, per_week, rest_days, slot, weight, streak, hue, tracked_since, created_at)
           VALUES
             (${habit.id}, ${userId}, ${habit.categoryId}, ${habit.name}, ${habit.kind}, ${habit.measure}, ${habit.target},
              ${habit.unit}, ${habit.perWeek}, ${habit.restDays}, ${habit.slot}, ${habit.weight}, ${habit.streak ? 1 : 0},
-             ${habit.hue}, ${iso(now)})
+             ${habit.hue}, ${habit.trackedSince}, ${iso(now)})
         `
       }, repoError)
 
@@ -151,7 +154,8 @@ export class CatalogueRepo extends Context.Service<
           UPDATE catalogue_habits SET
             category_id = ${habit.categoryId}, name = ${habit.name}, kind = ${habit.kind}, measure = ${habit.measure},
             target = ${habit.target}, unit = ${habit.unit}, per_week = ${habit.perWeek}, rest_days = ${habit.restDays},
-            slot = ${habit.slot}, weight = ${habit.weight}, streak = ${habit.streak ? 1 : 0}, hue = ${habit.hue}
+            slot = ${habit.slot}, weight = ${habit.weight}, streak = ${habit.streak ? 1 : 0}, hue = ${habit.hue},
+            tracked_since = ${habit.trackedSince}
           WHERE user_id = ${userId} AND id = ${habit.id}
         `
       }, repoError)

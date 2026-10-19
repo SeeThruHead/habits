@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Day } from "../../kernel/Day.ts"
 import { Effect, Exit, Layer } from "effect"
 import { atNow, breakTable, givenCategory, givenHabit, Infrastructure, rowCount } from "../../../test/support.ts"
 import { CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
@@ -78,7 +79,16 @@ describe("Catalogue", () => {
       const error = yield* catalogue
         .createHabit(
           userId,
-          withDefaults({ categoryId: missingCategory, name: HabitName.make("Gym"), kind: "do", hue: "sage" }, {})
+          withDefaults(
+            {
+              categoryId: missingCategory,
+              name: HabitName.make("Gym"),
+              kind: "do",
+              hue: "sage",
+              trackedSince: Day.make("2026-10-18")
+            },
+            {}
+          )
         )
         .pipe(Effect.flip)
 

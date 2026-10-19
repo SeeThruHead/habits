@@ -94,7 +94,9 @@ export const habits = (
     {
       Model: HabitsUpdate.Model,
       model: ui,
-      update: (model, message) => ({ model: HabitsUpdate.update(model, message, data.catalogue).model }),
+      update: (model, message) => ({
+        model: HabitsUpdate.update(model, message, { ...data.catalogue, today: data.counts.today }).model
+      }),
       view: (state, h) =>
         (frame === "phone" ? HabitsPage.page : HabitsPage.deskPage)(habitsProps(data, appearance, state), h)
     },

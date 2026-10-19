@@ -4,6 +4,7 @@ import { HabitConfig, HabitKind, Measure, Slot } from "../../../../domains/catal
 import { Hue } from "../../../../domains/catalogue/Hue.ts"
 import type { Category } from "../../../../domains/catalogue/Category.ts"
 import type { Habit } from "../../../../domains/catalogue/Habit.ts"
+import { Day } from "../../../../kernel/Day.ts"
 import { CategoryId, HabitId } from "../../../../kernel/Ids.ts"
 
 export const Draft = Schema.Struct({
@@ -20,11 +21,12 @@ export const Draft = Schema.Struct({
   weight: Schema.Int,
   streak: Schema.Boolean,
   hue: Hue,
+  trackedSince: Day,
   error: Schema.NullOr(Schema.String)
 })
 export type Draft = typeof Draft.Type
 
-export const blank = (categories: ReadonlyArray<Category>): Draft => ({
+export const blank = (categories: ReadonlyArray<Category>, today: Day): Draft => ({
   habitId: null,
   name: "",
   unit: "",
@@ -38,6 +40,7 @@ export const blank = (categories: ReadonlyArray<Category>): Draft => ({
   weight: 1,
   streak: false,
   hue: categories[0]?.hue ?? "sage",
+  trackedSince: today,
   error: null
 })
 
@@ -55,10 +58,13 @@ export const fromHabit = (habit: Habit): Draft => ({
   weight: habit.weight,
   streak: habit.streak,
   hue: habit.hue,
+  trackedSince: habit.trackedSince,
   error: null
 })
 
 const decodeConfig = Schema.decodeUnknownOption(HabitConfig)
+
+const decodeDay = Schema.decodeUnknownOption(Day)
 
 export const toConfig = (draft: Draft): Result.Result<HabitConfig, string> => {
   if (draft.name.trim() === "") return Result.fail("Give the habit a name")
@@ -77,7 +83,8 @@ export const toConfig = (draft: Draft): Result.Result<HabitConfig, string> => {
       slot: draft.slot,
       weight: draft.weight,
       streak: draft.streak,
-      hue: draft.hue
+      hue: draft.hue,
+      trackedSince: draft.trackedSince
     }),
     {
       onNone: () => Result.fail("Names are up to 80 characters and units up to 24"),
@@ -98,7 +105,8 @@ export const Message = defineMessageUnion({
   SteppedPerWeek: { by: Schema.Int },
   SteppedRest: { by: Schema.Int },
   SteppedWeight: { by: Schema.Int },
-  ToggledStreak: {}
+  ToggledStreak: {},
+  ChangedTrackedSince: { day: Schema.String }
 })
 export type Message = typeof Message.Type
 
@@ -110,7 +118,7 @@ export const update = (draft: Draft, message: Message): Draft =>
   Message.match<Draft>(message, {
     ChangedName: ({ name }) => edit(draft, { name }),
     ChangedUnit: ({ unit }) => edit(draft, { unit }),
-    ChoseKind: ({ kind }) => edit(draft, { kind }),
+    ChoseKind: ({ kind }) => edit(draft, draft.habitId === null ? { kind, streak: kind === "avoid" } : { kind }),
     ChoseMeasure: ({ measure }) => edit(draft, { measure }),
     ChoseSlot: ({ slot }) => edit(draft, { slot }),
     ChoseCategory: ({ id, hue }) => edit(draft, { categoryId: id, hue }),
@@ -119,5 +127,7 @@ export const update = (draft: Draft, message: Message): Draft =>
     SteppedPerWeek: ({ by }) => edit(draft, { perWeek: clamp(draft.perWeek + by, 1, 7) }),
     SteppedRest: ({ by }) => edit(draft, { restDays: clamp(draft.restDays + by, 0, 3) }),
     SteppedWeight: ({ by }) => edit(draft, { weight: clamp(draft.weight + by, 1, 5) }),
-    ToggledStreak: () => edit(draft, { streak: !draft.streak })
+    ToggledStreak: () => edit(draft, { streak: !draft.streak }),
+    ChangedTrackedSince: ({ day }) =>
+      Option.match(decodeDay(day), { onNone: () => draft, onSome: (trackedSince) => edit(draft, { trackedSince }) })
   })

@@ -4,6 +4,7 @@ import { asActor, at, atNow, givenCategory, givenHabit, now, signedIn, TestServi
 import { Target } from "../../domains/catalogue/Habit.ts"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
+import { listHabits, updateHabit } from "../habits/handlers.ts"
 import { getCounts, historyDays, logHabit, undoEntry, undoLast } from "./handlers.ts"
 
 const missingHabit = HabitId.make("01900000-0000-7000-8000-000000000002")
@@ -30,6 +31,40 @@ describe("log handlers", () => {
       assert.strictEqual(today.forDay, "2026-10-18")
       assert.strictEqual(past.forDay, "2026-10-01")
       assert.strictEqual(today.habitId, gym.id)
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("logging a day before a habit was tracked moves its start back to that day", () =>
+    Effect.gen(function* () {
+      const { gym, run } = yield* setUp
+      const trackedSince = Effect.map(
+        listHabits.run({}).pipe(run),
+        (catalogue) => catalogue.habits.find((habit) => habit.id === gym.id)?.trackedSince
+      )
+
+      yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-01") }).pipe(run)
+      const moved = yield* trackedSince
+      yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-05") }).pipe(run)
+
+      assert.strictEqual(gym.trackedSince, "2026-10-18")
+      assert.strictEqual(moved, "2026-10-01")
+      assert.strictEqual(yield* trackedSince, "2026-10-01")
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("counts reach back to the earliest day a habit was tracked, past the usual window", () =>
+    Effect.gen(function* () {
+      const { alcohol, run } = yield* setUp
+      yield* updateHabit.run({ habitId: alcohol.id, trackedSince: Day.make("2025-01-01") }).pipe(run)
+      yield* logHabit.run({ habitId: alcohol.id, forDay: Day.make("2025-02-01") }).pipe(run)
+
+      const counts = yield* getCounts.run({}).pipe(run)
+
+      assert.strictEqual(counts.from, "2025-01-01")
+      assert.deepInclude(
+        counts.counts.map((row) => row.day),
+        Day.make("2025-02-01")
+      )
     }).pipe(Effect.provide(TestServices))
   )
 
@@ -121,22 +156,24 @@ describe("log handlers", () => {
     }).pipe(Effect.provide(TestServices))
   )
 
-  it.effect("count the last 26 weeks by default and any window when asked", () =>
+  it.effect("count the last 26 weeks by default, back to an earlier logged day, and any window when asked", () =>
     Effect.gen(function* () {
       const { gym, run } = yield* setUp
+      const fresh = yield* getCounts.run({}).pipe(run)
       yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-04-01") }).pipe(run)
       yield* logHabit.run({ habitId: gym.id, forDay: Day.make("2026-10-01") }).pipe(run)
 
       const recent = yield* getCounts.run({}).pipe(run)
       const window = yield* getCounts.run({ from: Day.make("2026-01-01"), to: Day.make("2026-06-30") }).pipe(run)
 
+      assert.strictEqual(fresh.from, "2026-04-19")
+      assert.strictEqual(historyDays, 182)
       assert.strictEqual(recent.today, "2026-10-18")
       assert.strictEqual(recent.to, "2026-10-18")
-      assert.strictEqual(historyDays, 182)
-      assert.strictEqual(recent.from, "2026-04-19")
+      assert.strictEqual(recent.from, "2026-04-01")
       assert.deepStrictEqual(
         recent.counts.map((row) => row.day),
-        ["2026-10-01"]
+        ["2026-04-01", "2026-10-01"]
       )
       assert.deepStrictEqual(
         window.counts.map((row) => row.day),

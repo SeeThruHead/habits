@@ -201,6 +201,18 @@ export const HabitEditor = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): H
         ]
       }),
       Field(h, {
+        label: "Tracked since",
+        children: [
+          TextInput(h, {
+            label: "Tracked since",
+            type: "date",
+            value: habit.trackedSince,
+            placeholder: "",
+            onChange: (day) => toMessage(Message.ChangedTrackedSince({ day }))
+          })
+        ]
+      }),
+      Field(h, {
         label: "Weight in your score",
         children: [
           FieldLine(h, {

@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { Catalogue } from "../../domains/catalogue/Catalogue.ts"
 import { configOf, withDefaults } from "../../domains/catalogue/Habit.ts"
+import { Identity } from "../../domains/identity/Identity.ts"
 import * as Handler from "../../framework/Handler.ts"
 import { Actor } from "../../kernel/Actor.ts"
 import { ArchiveHabit, CreateCategory, CreateHabit, ListHabits, UpdateCategory, UpdateHabit } from "./contract.ts"
@@ -30,11 +31,16 @@ export const createHabit = Handler.make(
   Effect.fnUntraced(function* ({ categoryId, name, kind, ...options }) {
     const actor = yield* Actor
     const catalogue = yield* Catalogue
+    const identity = yield* Identity
 
     const categories = yield* catalogue.listCategories(actor.userId)
     const hue = categories.find((category) => category.id === categoryId)?.hue ?? "sage"
+    const today = yield* identity.today(actor.userId)
 
-    return yield* catalogue.createHabit(actor.userId, withDefaults({ categoryId, name, kind, hue }, options))
+    return yield* catalogue.createHabit(
+      actor.userId,
+      withDefaults({ categoryId, name, kind, hue, trackedSince: today }, options)
+    )
   })
 )
 

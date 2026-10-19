@@ -105,7 +105,8 @@ const withCommands = (step: Step, commands: Update.Commands<Message>): Step => (
 
 const context = (session: Ready): Habits.Context => ({
   habits: session.data.catalogue.habits,
-  categories: session.data.catalogue.categories
+  categories: session.data.catalogue.categories,
+  today: session.data.counts.today
 })
 
 const habits = (session: Ready, message: Habits.Message): Step => {

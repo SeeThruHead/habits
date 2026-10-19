@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { asActor, atNow, signedIn, TestServices } from "../../../test/support.ts"
 import { CategoryName } from "../../domains/catalogue/Category.ts"
 import { HabitName, PerWeek, Target, Unit } from "../../domains/catalogue/Habit.ts"
+import { Day } from "../../kernel/Day.ts"
 import { CategoryId } from "../../kernel/Ids.ts"
 import { archiveHabit, createCategory, createHabit, listHabits, updateCategory, updateHabit } from "./handlers.ts"
 
@@ -29,6 +30,49 @@ describe("habit handlers", () => {
         weight: 1,
         streak: false
       })
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("track a new habit from today, or from the day it was said to have started", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const run = asActor(yield* signedIn)
+      const health = yield* createCategory.run({ name: CategoryName.make("Health"), hue: "sky" }).pipe(run)
+
+      const fresh = yield* createHabit
+        .run({ categoryId: health.id, name: HabitName.make("Stretch"), kind: "do" })
+        .pipe(run)
+      const sober = yield* createHabit
+        .run({
+          categoryId: health.id,
+          name: HabitName.make("Alcohol"),
+          kind: "avoid",
+          trackedSince: Day.make("2026-10-10")
+        })
+        .pipe(run)
+      const moved = yield* updateHabit.run({ habitId: fresh.id, trackedSince: Day.make("2026-10-01") }).pipe(run)
+
+      assert.strictEqual(fresh.trackedSince, "2026-10-18")
+      assert.strictEqual(sober.trackedSince, "2026-10-10")
+      assert.strictEqual(moved.trackedSince, "2026-10-01")
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("keep a streak for avoided habits unless told not to", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const run = asActor(yield* signedIn)
+      const health = yield* createCategory.run({ name: CategoryName.make("Health"), hue: "sky" }).pipe(run)
+
+      const candy = yield* createHabit
+        .run({ categoryId: health.id, name: HabitName.make("Candy"), kind: "avoid" })
+        .pipe(run)
+      const quiet = yield* createHabit
+        .run({ categoryId: health.id, name: HabitName.make("Soda"), kind: "avoid", streak: false })
+        .pipe(run)
+
+      assert.isTrue(candy.streak)
+      assert.isFalse(quiet.streak)
     }).pipe(Effect.provide(TestServices))
   )
 

@@ -46,5 +46,11 @@ export const migrations = {
     `
     yield* sql`CREATE INDEX catalogue_habits_user ON catalogue_habits (user_id)`
     yield* sql`CREATE INDEX catalogue_categories_user ON catalogue_categories (user_id)`
+  }),
+  "2026101910_catalogue_tracked_since": Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    yield* sql`ALTER TABLE catalogue_habits ADD COLUMN tracked_since TEXT`
+    yield* sql`UPDATE catalogue_habits SET tracked_since = substr(created_at, 1, 10) WHERE tracked_since IS NULL`
   })
 }

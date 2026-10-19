@@ -2,10 +2,11 @@ import { Context, DateTime, Effect, Layer, Option } from "effect"
 import type { Crypto } from "effect"
 import { AuditId, CategoryId, HabitId } from "../../kernel/Ids.ts"
 import type { UserId } from "../../kernel/Ids.ts"
+import type { Day } from "../../kernel/Day.ts"
 import { newId } from "../../kernel/NewId.ts"
 import { CatalogueRepo } from "./CatalogueRepo.ts"
 import { CategoryNotFound } from "./Category.ts"
-import { HabitNotFound } from "./Habit.ts"
+import { HabitNotFound, covering } from "./Habit.ts"
 import type { Category, CategoryFields } from "./Category.ts"
 import type { Change } from "./Change.ts"
 import type { Habit, HabitConfig } from "./Habit.ts"
@@ -25,6 +26,7 @@ export class Catalogue extends Context.Service<
     archiveHabit(userId: UserId, id: HabitId): Effect.Effect<void, HabitNotFound>
     requireHabit(userId: UserId, habitId: HabitId): Effect.Effect<Habit, HabitNotFound>
     listHabits(userId: UserId, options: { readonly includeArchived: boolean }): Effect.Effect<ReadonlyArray<Habit>>
+    coverDay(userId: UserId, habit: Habit, day: Day): Effect.Effect<void>
   }
 >()("habits/domains/catalogue/Catalogue") {
   static readonly layerNoDeps: Layer.Layer<Catalogue, never, CatalogueRepo | Crypto.Crypto> = Layer.effect(
@@ -127,6 +129,14 @@ export class Catalogue extends Context.Service<
         return yield* repo.listHabits(userId, options.includeArchived)
       }, Effect.orDie)
 
+      const coverDay = Effect.fn("Catalogue.coverDay")(function* (userId: UserId, habit: Habit, day: Day) {
+        const covered = covering(habit, day)
+        if (Option.isNone(covered)) return
+
+        yield* repo.updateHabit(userId, covered.value).pipe(Effect.orDie)
+        yield* audit(userId, habit.id, { _tag: "HabitUpdated", habit: covered.value })
+      })
+
       return Catalogue.of({
         createCategory,
         updateCategory,
@@ -135,7 +145,8 @@ export class Catalogue extends Context.Service<
         updateHabit,
         archiveHabit,
         requireHabit,
-        listHabits
+        listHabits,
+        coverDay
       })
     })
   )

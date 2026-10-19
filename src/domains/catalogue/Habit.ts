@@ -1,5 +1,6 @@
+import { Option, Schema } from "effect"
+import { Day } from "../../kernel/Day.ts"
 import { CategoryId, HabitId } from "../../kernel/Ids.ts"
-import { Schema } from "effect"
 import { Name } from "./Name.ts"
 import { Hue } from "./Hue.ts"
 
@@ -51,7 +52,8 @@ export const HabitConfig = Schema.Struct({
   slot: Slot,
   weight: Weight,
   streak: Schema.Boolean,
-  hue: Hue
+  hue: Hue,
+  trackedSince: Day
 })
 
 export type HabitConfig = typeof HabitConfig.Type
@@ -78,13 +80,20 @@ export const HabitOptions = Schema.Struct({
   slot: Schema.optionalKey(Slot),
   weight: Schema.optionalKey(Weight),
   streak: Schema.optionalKey(Schema.Boolean),
-  hue: Schema.optionalKey(Hue)
+  hue: Schema.optionalKey(Hue),
+  trackedSince: Schema.optionalKey(Day)
 })
 
 export type HabitOptions = typeof HabitOptions.Type
 
 export const withDefaults = (
-  base: { readonly categoryId: CategoryId; readonly name: HabitName; readonly kind: HabitKind; readonly hue: Hue },
+  base: {
+    readonly categoryId: CategoryId
+    readonly name: HabitName
+    readonly kind: HabitKind
+    readonly hue: Hue
+    readonly trackedSince: Day
+  },
   options: HabitOptions
 ): HabitConfig => ({
   measure: "check",
@@ -94,7 +103,7 @@ export const withDefaults = (
   restDays: RestDays.make(0),
   slot: "anytime",
   weight: Weight.make(1),
-  streak: false,
+  streak: base.kind === "avoid",
   ...base,
   ...options
 })
@@ -111,7 +120,11 @@ export const configOf = (habit: Habit): HabitConfig => ({
   slot: habit.slot,
   weight: habit.weight,
   streak: habit.streak,
-  hue: habit.hue
+  hue: habit.hue,
+  trackedSince: habit.trackedSince
 })
 
 export const dailyLimit = (habit: Habit): number => (habit.kind === "avoid" ? 1 : habit.target)
+
+export const covering = (habit: Habit, day: Day): Option.Option<Habit> =>
+  day < habit.trackedSince ? Option.some({ ...habit, trackedSince: day }) : Option.none()

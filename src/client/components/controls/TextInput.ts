@@ -29,12 +29,14 @@ export type TextInputProps<M> = {
   readonly value: string
   readonly placeholder: string
   readonly onChange: (value: string) => M
+  readonly type?: "text" | "date"
 }
 
 export const TextInput = <M>(h: HtmlBuilder<M>, props: TextInputProps<M>): Html =>
   h.input([
     ...sx(h, styles.input),
     h.AriaLabel(props.label),
+    ...(props.type === undefined ? [] : [h.Type(props.type)]),
     h.Value(props.value),
     h.Placeholder(props.placeholder),
     h.OnInput(props.onChange)

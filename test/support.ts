@@ -14,6 +14,7 @@ import { Identity } from "../src/domains/identity/Identity.ts"
 import { DisplayName, Password, Subject, Username } from "../src/domains/identity/Account.ts"
 import * as Database from "../src/framework/Database.ts"
 import { Actor } from "../src/kernel/Actor.ts"
+import { Day } from "../src/kernel/Day.ts"
 import type { UserId } from "../src/kernel/Ids.ts"
 
 export const Crypto = TestCrypto.layer("habits").pipe(Layer.provide(BunCrypto.layer))
@@ -66,7 +67,16 @@ export const givenHabit = Effect.fnUntraced(function* (
 
   return yield* catalogue.createHabit(
     userId,
-    withDefaults({ categoryId: category.id, name: HabitName.make(name), kind: kind ?? "do", hue: category.hue }, rest)
+    withDefaults(
+      {
+        categoryId: category.id,
+        name: HabitName.make(name),
+        kind: kind ?? "do",
+        hue: category.hue,
+        trackedSince: Day.make("2026-10-18")
+      },
+      rest
+    )
   )
 })
 

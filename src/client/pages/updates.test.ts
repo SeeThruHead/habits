@@ -7,7 +7,7 @@ import * as Dashboard from "./dashboard/update.ts"
 import * as Settings from "./settings/update.ts"
 import * as Progress from "./progress/update.ts"
 import * as Today from "./today/update.ts"
-import { categories, habits, boards, data } from "../sample/sample.ts"
+import { categories, habits, boards, data, today } from "../sample/sample.ts"
 import { TileKey, TileRef } from "../../domains/dashboards/Board.ts"
 import { defaultPreferences } from "../../domains/identity/Preferences.ts"
 
@@ -20,7 +20,7 @@ const required = <A>(value: A | undefined): A => {
 const habit = required(habits[0])
 const category = required(categories[0])
 const other = required(habits[1])
-const context = { habits, categories }
+const context = { habits, categories, today }
 const draftOf = (model: Habits.Model) => Option.getOrThrow(model.draft)
 const categoryOf = (model: Habits.Model) => Option.getOrThrow(model.category)
 
@@ -53,8 +53,8 @@ describe("habit editor lifecycle", () => {
   it("opens known habits, rejects missing ones, validates and saves edits", () => {
     expect(
       Option.isNone(
-        Habits.update(Habits.initial, Habits.Message.OpenedHabit({ id: habit.id }), { habits: [], categories }).model
-          .draft
+        Habits.update(Habits.initial, Habits.Message.OpenedHabit({ id: habit.id }), { habits: [], categories, today })
+          .model.draft
       )
     ).toBe(true)
     const opened = Habits.update(Habits.initial, Habits.Message.OpenedHabit({ id: habit.id }), context).model
@@ -97,7 +97,11 @@ describe("habit editor lifecycle", () => {
       fields: { name: "Health", hue: "clay" }
     })
     expect(Option.isNone(Habits.update(colored, Habits.Message.CancelledCategory(), context).model.category)).toBe(true)
-    const empty = Habits.update(Habits.initial, Habits.Message.StartedNew(), { habits: [], categories: [] }).model
+    const empty = Habits.update(Habits.initial, Habits.Message.StartedNew(), {
+      habits: [],
+      categories: [],
+      today
+    }).model
     const added = Habits.Message.CategoryAdded({ id: category.id, hue: category.hue })
     expect(draftOf(Habits.update(empty, added, context).model).categoryId).toBe(category.id)
     const existing = Habits.update(Habits.initial, Habits.Message.OpenedHabit({ id: habit.id }), context).model

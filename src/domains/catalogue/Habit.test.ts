@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Arbitrary, Schema } from "effect"
+import { Arbitrary, Option, Schema } from "effect"
+import { Day } from "../../kernel/Day.ts"
 import { CategoryId, HabitId } from "../../kernel/Ids.ts"
 import { CategoryNotFound } from "./Category.ts"
 import {
@@ -9,6 +10,7 @@ import {
   HabitNotFound,
   HabitOptions,
   configOf,
+  covering,
   dailyLimit,
   withDefaults
 } from "./Habit.ts"
@@ -20,7 +22,8 @@ describe("catalogue model", () => {
         categoryId: CategoryId.make("01900000-0000-7000-8000-000000000001"),
         name: HabitName.make("Read"),
         kind: "do",
-        hue: "clay"
+        hue: "clay",
+        trackedSince: Day.make("2026-10-18")
       },
       {}
     )
@@ -36,6 +39,30 @@ describe("catalogue model", () => {
       hue: "clay"
     })
   })
+
+  it("an avoided habit keeps a streak unless told otherwise", () => {
+    const base = {
+      categoryId: CategoryId.make("01900000-0000-7000-8000-000000000001"),
+      name: HabitName.make("Candy"),
+      kind: "avoid" as const,
+      hue: "clay" as const,
+      trackedSince: Day.make("2026-10-18")
+    }
+
+    assert.isTrue(withDefaults(base, {}).streak)
+    assert.isFalse(withDefaults(base, { streak: false }).streak)
+  })
+
+  it.prop(
+    "logging a day moves the habit's start back only when the day is earlier",
+    { habit: Arbitrary.schema(Habit), day: Arbitrary.schema(Day) },
+    ({ habit, day }) => {
+      const covered = covering(habit, day)
+
+      assert.strictEqual(Option.isSome(covered), day < habit.trackedSince)
+      assert.isTrue(Option.match(covered, { onNone: () => true, onSome: (moved) => moved.trackedSince === day }))
+    }
+  )
 
   it.prop(
     "options given to a new habit always win over the defaults",

@@ -38,3 +38,6 @@ export const daysBetween = (from: Day, to: Day): number =>
   Math.round(Duration.toMillis(DateTime.distance(midnight(from), midnight(to))) / 86_400_000)
 
 export const weekStart = (day: Day): Day => addDays(day, -DateTime.getPartUtc(midnight(day), "weekDay"))
+
+export const earliest = (first: Day, others: ReadonlyArray<Day>): Day =>
+  others.reduce((soonest, day) => (day < soonest ? day : soonest), first)
