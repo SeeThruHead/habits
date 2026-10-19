@@ -1,6 +1,6 @@
 ---
 id: hab-vqk5
-status: in_progress
+status: closed
 deps: []
 links: []
 created: 2026-10-18T18:49:26Z
