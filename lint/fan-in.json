@@ -1,0 +1,11 @@
+{
+  "domains/catalogue/Category.ts": 4,
+  "domains/catalogue/Habit.ts": 7,
+  "domains/catalogue/Hue.ts": 5,
+  "domains/dashboards/Board.ts": 3,
+  "domains/identity/Account.ts": 2,
+  "domains/identity/ApiToken.ts": 3,
+  "domains/identity/Preferences.ts": 4,
+  "domains/tracking/DayCount.ts": 2,
+  "domains/tracking/Entry.ts": 1
+}
