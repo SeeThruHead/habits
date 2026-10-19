@@ -8,9 +8,15 @@ export class HabitsCi {
       .container()
       .from("oven/bun:1.4.2")
       .withDirectory("/app", source, {
-        exclude: [".git", "node_modules", ".data*", ".env*", "dist", "coverage", "dagger/sdk", ".moon/cache"]
+        exclude: ["node_modules", ".data*", ".env*", "dist", "coverage", "dagger/sdk", ".moon/cache"]
       })
       .withWorkdir("/app")
+      .withExec([
+        "sh",
+        "-c",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates"
+      ])
+      .withExec(["git", "config", "--global", "--add", "safe.directory", "/app"])
       .withExec(["bun", "install", "--frozen-lockfile", "--ignore-scripts"])
       .withExec(["bun", "run", "browsers:install"])
       .withExec(["bun", "run", "check"])
