@@ -1,0 +1,77 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Arbitrary, Schema } from "effect"
+import { avoid, daily, daysAgo, historyOf } from "./fixtures.testing.ts"
+import * as Streak from "./Streak.ts"
+
+describe("Streak", () => {
+  it("a done habit's streak runs back from today, or from yesterday while today is still open", () => {
+    assert.strictEqual(
+      Streak.of(
+        daily,
+        historyOf([
+          [1, 1],
+          [2, 1]
+        ])
+      ),
+      2
+    )
+    assert.strictEqual(
+      Streak.of(
+        daily,
+        historyOf([
+          [0, 1],
+          [1, 1],
+          [3, 1]
+        ])
+      ),
+      2
+    )
+    assert.strictEqual(Streak.of(daily, historyOf([])), 0)
+  })
+
+  it("an avoided habit counts its clean days, today included, back to the last slip", () => {
+    assert.strictEqual(Streak.of(avoid, historyOf([[9, 1]])), 9)
+    assert.strictEqual(Streak.of(avoid, historyOf([[0, 1]])), 0)
+  })
+
+  it("a streak starts when the habit was tracked, not before", () => {
+    const sober = { ...avoid, trackedSince: daysAgo(8) }
+
+    assert.strictEqual(Streak.of(sober, historyOf([])), 9)
+    assert.strictEqual(
+      Streak.of(
+        { ...daily, trackedSince: daysAgo(1) },
+        historyOf([
+          [0, 1],
+          [1, 1],
+          [2, 1]
+        ])
+      ),
+      2
+    )
+  })
+
+  it("a streak never counts days the loaded history doesn't reach", () => {
+    assert.strictEqual(Streak.of({ ...avoid, trackedSince: daysAgo(30) }, historyOf([], daysAgo(4))), 5)
+  })
+
+  it.prop(
+    "no streak is longer than the days since the habit was tracked",
+    { ago: Arbitrary.schema(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 40 }))) },
+    ({ ago }) => {
+      const since = { ...avoid, trackedSince: daysAgo(ago) }
+
+      assert.isAtMost(Streak.of(since, historyOf([])), ago + 1)
+      assert.isAtMost(
+        Streak.of(
+          { ...since, kind: "do" },
+          historyOf([
+            [0, 1],
+            [ago + 1, 1]
+          ])
+        ),
+        ago + 1
+      )
+    }
+  )
+})
