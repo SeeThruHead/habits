@@ -18,7 +18,8 @@ const AppConfig = Config.all({
   clientRoot: Config.option(Config.String("CLIENT_DIR")),
   secureCookies: Config.Boolean("SECURE_COOKIES").pipe(Config.withDefault(false)),
   oidcEnabled: Config.Boolean("OIDC_ENABLED").pipe(Config.withDefault(false)),
-  otlpEndpoint: Config.option(Config.URL("OTEL_EXPORTER_OTLP_ENDPOINT"))
+  otlpEndpoint: Config.option(Config.URL("OTEL_EXPORTER_OTLP_ENDPOINT")),
+  serviceName: Config.NonEmptyString("OTEL_SERVICE_NAME").pipe(Config.withDefault("habits"))
 })
 
 const Main = Layer.unwrap(
@@ -29,6 +30,7 @@ const Main = Layer.unwrap(
     return App({
       cookie: { secure: config.secureCookies },
       clientRoot: config.clientRoot,
+      ...(Option.isSome(config.otlpEndpoint) ? { collector: config.otlpEndpoint.value } : {}),
       ...(Option.isSome(oidc) ? { oidc: oidc.value } : {})
     }).pipe(
       Layer.provide(Database.layer({ filename: `${config.dataDir}/habits.db`, migrations })),
@@ -36,7 +38,7 @@ const Main = Layer.unwrap(
       Layer.provide(BunHttpServer.layer({ port: config.port })),
       Layer.provide(BunServices.layer),
       Layer.provide(
-        Observability.layer({ endpoint: config.otlpEndpoint, serviceName: "habits", serviceVersion: version })
+        Observability.layer({ endpoint: config.otlpEndpoint, serviceName: config.serviceName, serviceVersion: version })
       )
     )
   })

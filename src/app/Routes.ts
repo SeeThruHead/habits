@@ -1,6 +1,6 @@
 import { Layer, Option } from "effect"
 import { McpProtocol, McpServer } from "effect/ai"
-import { HttpRouter, HttpServerResponse, HttpStaticServer } from "effect/http"
+import { FetchHttpClient, HttpRouter, HttpServerResponse, HttpStaticServer } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { Catalogue } from "../domains/catalogue/Catalogue.ts"
 import { Dashboards } from "../domains/dashboards/Dashboards.ts"
@@ -14,9 +14,11 @@ import type { OidcConfig } from "../framework/Oidc.ts"
 import { Outbox } from "../framework/Outbox.ts"
 import { OutboxRepo } from "../framework/OutboxRepo.ts"
 import * as AccountRoutes from "./AccountRoutes.ts"
+import * as HttpTracing from "./HttpTracing.ts"
 import { Api } from "./Api.ts"
 import { RpcHandlers, ToolHandlers } from "./Handlers.ts"
 import * as OidcRoutes from "./OidcRoutes.ts"
+import * as TelemetryRoutes from "./TelemetryRoutes.ts"
 import { Tools } from "./Tools.ts"
 
 export const version = "0.1.0"
@@ -61,6 +63,7 @@ export type Options = {
   readonly cookie: AccountRoutes.CookiePolicy
   readonly clientRoot: Option.Option<string>
   readonly oidc?: OidcConfig
+  readonly collector?: URL
 }
 
 const hashedAssets = "public, max-age=31536000, immutable"
@@ -83,9 +86,19 @@ const Login = (options: Options) =>
         OidcRoutes.layer(options.cookie, options.oidc.redirectUri).pipe(Layer.provide(Oidc.layer(options.oidc)))
       )
 
+const Telemetry = (options: Options) =>
+  TelemetryRoutes.layer(Option.fromNullishOr(options.collector)).pipe(
+    Layer.provide(Authentication.sessionMiddleware.layer)
+  )
+
 export const RoutesWith = (options: Options) =>
-  Layer.mergeAll(Rpc, Mcp, Health, Login(options), Client(options.clientRoot)).pipe(Layer.provide(Services))
+  Layer.mergeAll(Rpc, Mcp, Health, Login(options), Telemetry(options), Client(options.clientRoot)).pipe(
+    Layer.provide(Services)
+  )
 
 export const Routes = RoutesWith({ cookie: { secure: false }, clientRoot: Option.none() })
 
-export const App = (options: Options) => Layer.mergeAll(HttpRouter.serve(RoutesWith(options)), Workers)
+export const App = (options: Options) =>
+  Layer.mergeAll(HttpRouter.serve(RoutesWith(options), { disableLogger: true }), Workers).pipe(
+    Layer.provide([HttpTracing.layer, FetchHttpClient.layer])
+  )

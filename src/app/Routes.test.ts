@@ -1,8 +1,9 @@
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option, Redacted, Schema } from "effect"
+import { Context, Effect, Layer, Option, Redacted, Ref, Schema } from "effect"
 import type { Crypto } from "effect"
-import { FetchHttpClient, HttpRouter } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientResponse, HttpRouter } from "effect/http"
+import type { HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { SqlClient } from "effect/sql"
 import { atNow, credentials, signedIn, TestServices } from "../../test/support.ts"
@@ -22,18 +23,44 @@ const pocketId = {
   redirectUri: new URL("https://habits.test/auth/oidc/callback")
 }
 
-const serverWith = (oidc?: typeof pocketId) =>
+type Forwarded = { readonly url: string; readonly contentType: string; readonly body: string }
+
+class Collector extends Context.Service<Collector, Ref.Ref<ReadonlyArray<Forwarded>>>()("test/Collector") {}
+
+const forwardedOf = (request: HttpClientRequest.HttpClientRequest, url: URL): Forwarded =>
+  request.body._tag === "Uint8Array"
+    ? { url: url.href, contentType: request.body.contentType, body: new TextDecoder().decode(request.body.body) }
+    : { url: url.href, contentType: "", body: "" }
+
+const collectorClient = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.gen(function* () {
+    const received = yield* Collector
+
+    return HttpClient.make(
+      Effect.fnUntraced(function* (request, url) {
+        const forwarded = forwardedOf(request, url)
+        yield* Ref.update(received, (all) => [...all, forwarded])
+        const status = forwarded.body.includes("collector down") ? 503 : 200
+
+        return HttpClientResponse.fromWeb(request, new Response(null, { status }))
+      })
+    )
+  })
+)
+
+const serverWith = (options: { readonly oidc?: typeof pocketId; readonly collector?: URL } = {}) =>
   Effect.acquireRelease(
     Effect.gen(function* () {
-      const context = yield* Effect.context<SqlClient.SqlClient | Crypto.Crypto>()
+      const context = yield* Effect.context<SqlClient.SqlClient | Crypto.Crypto | Collector>()
 
       return HttpRouter.toWebHandler(
         RoutesWith({
           cookie: { secure: true },
           clientRoot: Option.some("test/fixtures/client"),
-          ...(oidc === undefined ? {} : { oidc })
+          ...options
         }).pipe(
-          Layer.provide([BunServices.layer, BunHttpPlatform.layer]),
+          Layer.provide([BunServices.layer, BunHttpPlatform.layer, collectorClient]),
           Layer.provide(Layer.succeedContext(context))
         ),
         {
@@ -49,6 +76,8 @@ const serverWith = (oidc?: typeof pocketId) =>
           handler(new Request(new URL(input, "http://habits.test"), init))
     )
   )
+
+const TestLayer = Layer.mergeAll(TestServices, Layer.effect(Collector, Ref.make<ReadonlyArray<Forwarded>>([])))
 
 const server = serverWith()
 
@@ -182,7 +211,7 @@ describe("Routes", () => {
       assert.strictEqual(loggedIn.status, 200)
       const again = yield* rpcClient(withHeader(fetch, "cookie", sessionFrom(loggedIn).cookie))
       assert.strictEqual((yield* again.GetProfile({})).profile.displayName, "Shane")
-    }).pipe(Effect.provide(TestServices))
+    }).pipe(Effect.provide(TestLayer))
   )
 
   it.effect("explains sign up and log in failures", () =>
@@ -203,7 +232,7 @@ describe("Routes", () => {
       assert.strictEqual(wrong.status, 401)
       assert.strictEqual(malformed.status, 401)
       assert.strictEqual(anonymousLogout.status, 200)
-    }).pipe(Effect.provide(TestServices))
+    }).pipe(Effect.provide(TestLayer))
   )
 
   it.effect("serves RPC to a signed-in session and rejects calls without one", () =>
@@ -234,7 +263,7 @@ describe("Routes", () => {
       const bearer = yield* identity.issueApiToken(actor.userId, ApiTokenName.make("script"))
       const scripted = yield* rpcClient(withHeader(fetch, "authorization", `Bearer ${bearer.secret}`))
       assert.lengthOf((yield* scripted.ListHabits({})).habits, 1)
-    }).pipe(Effect.provide(TestServices))
+    }).pipe(Effect.provide(TestLayer))
   )
 
   it.effect("serves MCP tools to a bearer token and returns 401 without one", () =>
@@ -283,7 +312,7 @@ describe("Routes", () => {
       )
       assert.notStrictEqual(created.result.isError, true)
       assert.include(JSON.stringify(created.result.structuredContent), '"name":"Reading"')
-    }).pipe(Effect.provide(TestServices))
+    }).pipe(Effect.provide(TestLayer))
   )
 
   it.effect("serves the client for any page and reports health", () =>
@@ -302,13 +331,13 @@ describe("Routes", () => {
       assert.include(yield* Effect.promise(() => asset.text()), "built")
       assert.include(yield* Effect.promise(() => index.text()), "<title>habits</title>")
       assert.strictEqual(yield* Effect.promise(() => health.text()), "ok")
-    }).pipe(Effect.provide(TestServices))
+    }).pipe(Effect.provide(TestLayer))
   )
 
   it.effect("with Pocket ID configured, password sign up and log in are refused", () =>
     Effect.gen(function* () {
       yield* atNow
-      const fetch = yield* serverWith(pocketId)
+      const fetch = yield* serverWith({ oidc: pocketId })
 
       const signUp = yield* post(fetch, "/auth/signup", credentials)
       const logIn = yield* post(fetch, "/auth/login", { username: "shane", password: "correct horse battery" })
@@ -316,6 +345,56 @@ describe("Routes", () => {
       assert.strictEqual(signUp.status, 403)
       assert.strictEqual(logIn.status, 403)
       assert.include(yield* Effect.promise(() => logIn.text()), "Pocket ID")
-    }).pipe(Effect.provide(TestServices))
+    }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("forwards a signed-in browser's trace upload to the collector, and refuses strangers", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const actor = yield* signedIn
+      const identity = yield* Identity
+      const session = yield* identity.issueSession(actor.userId)
+      const fetch = yield* serverWith({ collector: new URL("http://alloy:4318") })
+      const upload = (body: string, headers: Record<string, string>) =>
+        Effect.promise(() =>
+          fetch("/otel/v1/traces", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...headers },
+            body
+          })
+        )
+
+      const stranger = yield* upload('{"resourceSpans":[]}', {})
+      const signedInUpload = yield* upload('{"resourceSpans":["tap"]}', { cookie: `${sessionCookie}=${session}` })
+      const collectorDown = yield* upload('{"resourceSpans":["collector down"]}', {
+        cookie: `${sessionCookie}=${session}`
+      })
+
+      assert.strictEqual(stranger.status, 401)
+      assert.strictEqual(signedInUpload.status, 202)
+      assert.strictEqual(collectorDown.status, 502)
+      assert.deepStrictEqual((yield* Ref.get(yield* Collector))[0], {
+        url: "http://alloy:4318/v1/traces",
+        contentType: "application/json",
+        body: '{"resourceSpans":["tap"]}'
+      })
+    }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("accepts and drops trace uploads when no collector is configured", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const actor = yield* signedIn
+      const identity = yield* Identity
+      const session = yield* identity.issueSession(actor.userId)
+      const fetch = yield* server
+
+      const response = yield* Effect.promise(() =>
+        fetch("/otel/v1/traces", { method: "POST", headers: { cookie: `${sessionCookie}=${session}` }, body: "{}" })
+      )
+
+      assert.strictEqual(response.status, 204)
+      assert.deepStrictEqual(yield* Ref.get(yield* Collector), [])
+    }).pipe(Effect.provide(TestLayer))
   )
 })

@@ -64,16 +64,23 @@ export const rpcLayer = Layer.effect(
   })
 )
 
-export const bearerMiddleware = HttpRouter.middleware<{ provides: Actor }>()(
-  Effect.gen(function* () {
-    const resolver = yield* ActorResolver
+const actorMiddleware = (
+  resolve: (resolver: ActorResolver["Service"], headers: Headers.Headers) => Effect.Effect<Option.Option<UserId>>
+) =>
+  HttpRouter.middleware<{ provides: Actor }>()(
+    Effect.gen(function* () {
+      const resolver = yield* ActorResolver
 
-    return Effect.fnUntraced(function* (httpEffect) {
-      const request = yield* HttpServerRequest.HttpServerRequest
-      const userId = yield* resolveBearer(resolver, request.headers)
-      if (Option.isNone(userId)) return HttpServerResponse.empty({ status: 401 })
+      return Effect.fnUntraced(function* (httpEffect) {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        const userId = yield* resolve(resolver, request.headers)
+        if (Option.isNone(userId)) return HttpServerResponse.empty({ status: 401 })
 
-      return yield* Effect.provideService(httpEffect, Actor, Actor.of({ userId: userId.value }))
+        return yield* Effect.provideService(httpEffect, Actor, Actor.of({ userId: userId.value }))
+      })
     })
-  })
-)
+  )
+
+export const bearerMiddleware = actorMiddleware(resolveBearer)
+
+export const sessionMiddleware = actorMiddleware(resolveAny)

@@ -6,6 +6,7 @@ import { Layer, Stream } from "effect"
 import { Runtime } from "foldkit"
 import * as Subscription from "foldkit/subscription"
 import { ApiClient, AuthClient } from "./api/ApiClient.ts"
+import * as Telemetry from "./api/Telemetry.ts"
 import { view } from "./app/AppView.ts"
 import { Message } from "./app/messages.ts"
 import { Model, initial } from "./app/model.ts"
@@ -35,6 +36,6 @@ Runtime.run(
     view: (model, h) => ({ title: "habits", body: view(model, h) }),
     subscriptions,
     container: document.getElementById("app"),
-    resources: Layer.mergeAll(ApiClient.layer(origin), AuthClient.layer(origin))
+    resources: Layer.mergeAll(ApiClient.layer(origin), AuthClient.layer(origin), Telemetry.layer(origin))
   })
 )

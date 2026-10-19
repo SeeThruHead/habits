@@ -12,6 +12,7 @@ export const layer = (options: {
     onSome: (endpoint) =>
       Otlp.layer({
         baseUrl: endpoint.href.replace(/\/$/, ""),
-        resource: { serviceName: options.serviceName, serviceVersion: options.serviceVersion }
+        resource: { serviceName: options.serviceName, serviceVersion: options.serviceVersion },
+        loggerMergeWithExisting: false
       }).pipe(Layer.provide([OtlpSerialization.layerJson, FetchHttpClient.layer]))
   })

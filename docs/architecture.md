@@ -124,6 +124,18 @@ One PWA. FoldKit (Elm architecture on Effect v4), styled with StyleX. Features c
 
 The `house/markup-in-components` lint rule fails any `h.*` element call or StyleX definition outside `components/`, `theme/` and `stories/`.
 
+## Observability
+
+Traces are the record of what happened. There are no per-request logs.
+
+- One trace per user action, from the browser to SQLite. Every FoldKit Command starts a root span named after the Command (`Tap`, `SaveHabit`), and the RPC client carries that trace to the server, where each `Effect.fn` adds a span down to each `sqlite` query.
+- The action span is the wide event. `Handler.make` names it after the action and, when the action ends, adds who ran it (`user.id`), what they sent (`input.*`, flattened), how it ended (`outcome`: `ok`, `rejected`, `failed` or `interrupted`) and, for a refusal, the error's tag and fields (`error.tag`, `error.*`). Search it in Tempo, for example `{ span.action = "LogHabit" && span.outcome = "rejected" }`. Effect itself marks failed spans as errors and records the exception.
+- Handlers, services and repositories never annotate spans or write logs. Everything worth searching for is already in the action's input or its error, so the boundary records it in one place.
+- The browser posts its spans to `/otel/v1/traces` on the same origin. The server forwards them to the collector for signed-in sessions only, and drops them when no collector is configured.
+- HTTP spans exist only for `/rpc`, `/mcp` and `/auth/`. Health checks, static files and trace uploads are not traced. Effect's per-request HTTP logger is off.
+- With `OTEL_EXPORTER_OTLP_ENDPOINT` set, logs go only to OTLP; they cover things that are not requests (startup, background failures, crashes). Without it, the app logs to the console and exports nothing.
+- The outbox poller is not traced while idle; each delivery is its own trace.
+
 ## Types
 
 - Every value with domain meaning is branded: ids, names, colours, time zones, secrets, hashes, days, the day cutoff hour.

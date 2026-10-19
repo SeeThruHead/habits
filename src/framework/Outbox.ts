@@ -111,12 +111,12 @@ export class Outbox extends Context.Service<
 
         const deliverDue = Effect.gen(function* () {
           const now = yield* DateTime.now
-          const rows = yield* repo.due(now, batchSize)
+          const rows = yield* repo.due(now, batchSize).pipe(Effect.withTracerEnabled(false))
 
           yield* Effect.forEach(rows, deliverOne, { discard: true })
 
           return rows.length
-        }).pipe(Effect.orDie, Effect.withSpan("Outbox.deliverDue"))
+        }).pipe(Effect.orDie)
 
         return Outbox.of({ enqueue, wake, waitForWork, deliverDue })
       })

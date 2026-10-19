@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Context, Effect, Exit, Layer, Ref, Schema } from "effect"
+import { Context, Effect, Exit, Layer, Option, Ref, Schema } from "effect"
+import type { Tracer } from "effect"
 import { SqlClient } from "effect/sql"
 import { asActor, atNow, breakTable, Infrastructure, signedIn } from "../../test/support.ts"
 import { Catalogue } from "../domains/catalogue/Catalogue.ts"
@@ -22,12 +23,22 @@ const Probe = Action.command("Probe", {
   error: ProbeFailed
 })
 
+class Seen extends Context.Service<Seen, Ref.Ref<Option.Option<Tracer.AnySpan>>>()("test/Seen") {
+  static readonly layer = Layer.effect(Seen, Ref.make(Option.none<Tracer.AnySpan>()))
+}
+
 const probe = Handler.make(
   Probe,
   Effect.fnUntraced(function* (input) {
     const actor = yield* Actor
     const catalogue = yield* Catalogue
     const outbox = yield* Outbox
+    const seen = yield* Seen
+
+    yield* Effect.currentSpan.pipe(
+      Effect.flatMap((span) => Ref.set(seen, span.parent)),
+      Effect.ignore
+    )
 
     yield* catalogue.createCategory(actor.userId, {
       name: input.name,
@@ -52,8 +63,16 @@ const RecordingOutbox = Layer.unwrap(
 
 const TestLayer = Layer.mergeAll(Catalogue.layer, Identity.layer, RecordingOutbox).pipe(
   Layer.provideMerge(Delivered.layer),
+  Layer.provideMerge(Seen.layer),
   Layer.provideMerge(Infrastructure)
 )
+
+const actionSpan = Effect.gen(function* () {
+  const span = yield* Ref.get(yield* Seen)
+  if (Option.isNone(span) || span.value._tag !== "Span") return yield* Effect.die("the action ran without a span")
+
+  return Object.fromEntries(span.value.attributes)
+})
 
 const count = Effect.fnUntraced(function* (table: "catalogue_categories" | "framework_outbox") {
   const sql = yield* SqlClient.SqlClient
@@ -63,6 +82,37 @@ const count = Effect.fnUntraced(function* (table: "catalogue_categories" | "fram
 })
 
 describe("Handler.make", () => {
+  it.effect("names the action span and records who ran it, what they sent and that it worked", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const actor = yield* signedIn
+
+      yield* probe.run({ name: CategoryName.make("Fitness"), fail: false }).pipe(asActor(actor))
+      const attributes = yield* actionSpan
+
+      assert.deepInclude(attributes, {
+        action: "Probe",
+        "action.kind": "command",
+        "user.id": actor.userId,
+        "input.name": "Fitness",
+        "input.fail": false,
+        outcome: "ok"
+      })
+    }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("records a refused action as rejected, with the error's tag", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const actor = yield* signedIn
+
+      yield* probe.run({ name: CategoryName.make("Fitness"), fail: true }).pipe(asActor(actor), Effect.flip)
+      const attributes = yield* actionSpan
+
+      assert.deepInclude(attributes, { outcome: "rejected", "error.tag": "ProbeFailed" })
+    }).pipe(Effect.provide(TestLayer))
+  )
+
   it.effect("rolls back every write, outbox rows included, when the handler fails", () =>
     Effect.gen(function* () {
       yield* atNow

@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 import { Actor } from "../kernel/Actor.ts"
 import type * as Action from "./Action.ts"
+import { attributesOf } from "./ActionSpan.ts"
 import { Outbox } from "./Outbox.ts"
 
 export type Handler<A extends Action.Definition, R> = {
@@ -22,19 +23,22 @@ export const make = <A extends Action.Definition, R>(
   body: (input: Action.Input<A>) => Effect.Effect<Action.Success<A>, Action.Failure<A>, R>
 ): Handler<A, R> => ({
   action,
-  run: Effect.fn(action.name)(function* (input: Action.Input<A>) {
-    const actor = yield* Actor
-    const outbox = yield* Outbox
+  run: Effect.fn(action.name)(
+    function* (input: Action.Input<A>) {
+      const outbox = yield* Outbox
+      const result = yield* transaction(body(input))
 
-    yield* Effect.annotateCurrentSpan({
-      "habits.user_id": actor.userId,
-      "habits.action.kind": action.kind
-    })
+      yield* action.kind === "command" ? outbox.wake : Effect.void
 
-    const result = yield* transaction(body(input))
-
-    yield* action.kind === "command" ? outbox.wake : Effect.void
-
-    return result
-  })
+      return result
+    },
+    (effect, input) =>
+      Effect.onExit(effect, (exit) =>
+        Effect.flatMap(Actor, (actor) =>
+          Effect.annotateCurrentSpan(
+            attributesOf({ action: action.name, kind: action.kind, userId: actor.userId, input, exit })
+          )
+        )
+      )
+  )
 })
