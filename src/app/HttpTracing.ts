@@ -1,6 +1,5 @@
-import { Layer } from "effect"
-import { HttpMiddleware } from "effect/http"
-import type { HttpServerRequest } from "effect/http"
+import { Effect, Layer } from "effect"
+import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http"
 
 const tracedPrefixes = ["/rpc", "/mcp", "/auth/"]
 
@@ -10,6 +9,14 @@ export const isTraced = (url: string): boolean => tracedPrefixes.some((prefix) =
 
 export const spanName = (request: Pick<HttpServerRequest.HttpServerRequest, "method" | "url">): string =>
   `${request.method} ${pathOf(request.url)}`
+
+export const untracedRequests = HttpRouter.middleware(
+  (httpEffect) =>
+    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+      isTraced(request.url) ? httpEffect : Effect.withTracerEnabled(httpEffect, false)
+    ),
+  { global: true }
+)
 
 export const layer = Layer.mergeAll(
   Layer.succeed(HttpMiddleware.TracerDisabledWhen)((request) => !isTraced(request.url)),

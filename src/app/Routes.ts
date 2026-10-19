@@ -99,6 +99,7 @@ export const RoutesWith = (options: Options) =>
 export const Routes = RoutesWith({ cookie: { secure: false }, clientRoot: Option.none() })
 
 export const App = (options: Options) =>
-  Layer.mergeAll(HttpRouter.serve(RoutesWith(options), { disableLogger: true }), Workers).pipe(
-    Layer.provide([HttpTracing.layer, FetchHttpClient.layer])
-  )
+  Layer.mergeAll(
+    HttpRouter.serve(Layer.mergeAll(RoutesWith(options), HttpTracing.untracedRequests), { disableLogger: true }),
+    Workers
+  ).pipe(Layer.provide([HttpTracing.layer, FetchHttpClient.layer]))
