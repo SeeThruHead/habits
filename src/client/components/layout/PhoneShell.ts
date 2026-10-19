@@ -5,14 +5,21 @@ import { colors } from "../../theme/tokens.stylex.ts"
 
 const styles = stylex.create({
   shell: { display: "flex", flexDirection: "column", height: "100%" },
-  body: { flex: 1, overflowY: "auto", position: "relative" },
+  body: {
+    flex: 1,
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    WebkitOverflowScrolling: "touch",
+    position: "relative",
+    paddingTop: "env(safe-area-inset-top)"
+  },
   tabs: {
     display: "flex",
     borderTopWidth: "1px",
     borderTopStyle: "solid",
     borderTopColor: colors.line,
     backgroundColor: colors.surface,
-    paddingBottom: "18px"
+    paddingBottom: "max(18px, env(safe-area-inset-bottom))"
   },
   tab: {
     flex: 1,

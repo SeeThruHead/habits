@@ -4,7 +4,7 @@ import { sx, sxv } from "../../theme/sx.ts"
 import { colors, shape } from "../../theme/tokens.stylex.ts"
 
 const styles = stylex.create({
-  shell: { display: "grid", gridTemplateColumns: "232px minmax(0, 1fr)", minHeight: "100vh" },
+  shell: { display: "grid", gridTemplateColumns: "232px minmax(0, 1fr)", height: "100%" },
   side: {
     backgroundColor: colors.surface,
     borderRightWidth: "1px",
@@ -14,7 +14,8 @@ const styles = stylex.create({
     paddingInline: "16px",
     display: "flex",
     flexDirection: "column",
-    gap: "22px"
+    gap: "22px",
+    overflowY: "auto"
   },
   brand: { fontFamily: shape.fontDisplay, fontSize: "22px", fontWeight: shape.displayWeight, paddingInline: "10px" },
   group: { display: "flex", flexDirection: "column", gap: "2px" },
@@ -43,7 +44,13 @@ const styles = stylex.create({
     ":hover": { backgroundColor: colors.empty }
   },
   itemOn: { backgroundColor: "color-mix(in oklab, var(--accent) 14%, transparent)", color: colors.ink },
-  main: { paddingBlock: "28px 48px", paddingInline: "36px", minWidth: 0 }
+  main: {
+    paddingBlock: "28px 48px",
+    paddingInline: "36px",
+    minWidth: 0,
+    overflowY: "auto",
+    overscrollBehavior: "contain"
+  }
 })
 
 export type NavItem<A> = { readonly value: A; readonly label: string }
