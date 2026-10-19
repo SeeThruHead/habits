@@ -108,3 +108,54 @@ Then("the {string} trace reaches the database through {string}", async ({ traces
   expect(span?.attributes["outcome"]).toBe("ok")
   expect(trace.spans.map((candidate) => candidate.service)).toContain("habits-web")
 })
+
+const openHabit = async (page: Page, habit: string) => {
+  await go(page, "Habits")
+  await page.getByText(habit, { exact: true }).first().click()
+  await expect(page.getByRole("button", { name: "Save" })).toBeVisible()
+}
+
+When("I open {string}", async ({ page }, habit: string) => {
+  await openHabit(page, habit)
+})
+
+When("I reload and open {string}", async ({ page }, habit: string) => {
+  await page.reload()
+  await openHabit(page, habit)
+})
+
+When("I raise its weight", async ({ page }) => {
+  await page.getByRole("button", { name: "More weight" }).click()
+})
+
+When("I turn on its streak", async ({ page }) => {
+  await page.getByRole("switch", { name: "Keep a streak" }).click()
+})
+
+When("I save the habit", async ({ page }) => {
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("button", { name: "Save" })).toBeHidden()
+})
+
+When("meanwhile another device raises the weight of {string}", async ({ context }, habit: string) => {
+  const other = await context.newPage()
+  await other.goto("/")
+  await openHabit(other, habit)
+  await other.getByRole("button", { name: "More weight" }).click()
+  await other.getByRole("button", { name: "Save" }).click()
+  await expect(other.getByRole("button", { name: "Save" })).toBeHidden()
+  await other.close()
+})
+
+Then("its weight reads {string}", async ({ page }, text: string) => {
+  await expect(page.getByText(text, { exact: true })).toBeVisible()
+})
+
+When("I open my progress", async ({ page }) => {
+  const phone = page.getByRole("button", { name: "Progress", exact: true })
+  await ((await phone.count()) > 0 ? phone.click() : go(page, "Overview"))
+})
+
+Then("my score is {string}", async ({ page }, score: string) => {
+  await expect(page.getByText(score, { exact: true }).first()).toBeVisible()
+})

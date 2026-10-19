@@ -49,7 +49,12 @@ const Stack = Effect.gen(function* () {
       Layer.provide(Database.layer({ filename: `${dataDir}/habits.db`, migrations })),
       Layer.provide(BunCrypto.layer),
       Layer.provide(
-        Observability.layer({ endpoint: Option.some(collectorUrl), serviceName: "habits", serviceVersion: version })
+        Observability.layer({
+          endpoint: Option.some(collectorUrl),
+          serviceName: "habits",
+          serviceVersion: version,
+          tracerExportInterval: "200 millis"
+        })
       )
     )
   )
