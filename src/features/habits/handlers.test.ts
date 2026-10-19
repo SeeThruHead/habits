@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { asActor, atNow, signedIn, TestServices } from "../../../test/support.ts"
-import { CategoryName, HabitName, PerWeek, Target, Unit } from "../../domains/catalogue/model.ts"
+import { CategoryName } from "../../domains/catalogue/Category.ts"
+import { HabitName, PerWeek, Target, Unit } from "../../domains/catalogue/Habit.ts"
 import { CategoryId } from "../../kernel/Ids.ts"
 import { archiveHabit, createCategory, createHabit, listHabits, updateCategory, updateHabit } from "./handlers.ts"
 

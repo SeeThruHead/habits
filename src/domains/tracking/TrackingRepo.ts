@@ -2,7 +2,8 @@ import { Cause, Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { Day } from "../../kernel/Day.ts"
 import { EntryId, HabitId, UserId } from "../../kernel/Ids.ts"
-import { Count, DayCount, Entry } from "./model.ts"
+import { Count, DayCount } from "./DayCount.ts"
+import { Entry } from "./Entry.ts"
 
 export class TrackingRepoError extends Schema.TaggedError<TrackingRepoError, { readonly brand: unique symbol }>()(
   "TrackingRepoError",

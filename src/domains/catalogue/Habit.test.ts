@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Arbitrary, Schema } from "effect"
 import { CategoryId, HabitId } from "../../kernel/Ids.ts"
+import { CategoryNotFound } from "./Category.ts"
 import {
-  CategoryNotFound,
   Habit,
   HabitConfig,
   HabitName,
@@ -11,7 +11,7 @@ import {
   configOf,
   dailyLimit,
   withDefaults
-} from "./model.ts"
+} from "./Habit.ts"
 
 describe("catalogue model", () => {
   it("a new habit is tapped once a day, any time, with weight one, unless told otherwise", () => {

@@ -1,7 +1,9 @@
 import { Option, Result, Schema } from "effect"
 import { defineMessageUnion } from "foldkit/message"
-import { HabitConfig, HabitKind, Hue, Measure, Slot } from "../../../../domains/catalogue/model.ts"
-import type { Category, Habit } from "../../../../domains/catalogue/model.ts"
+import { HabitConfig, HabitKind, Measure, Slot } from "../../../../domains/catalogue/Habit.ts"
+import { Hue } from "../../../../domains/catalogue/Hue.ts"
+import type { Category } from "../../../../domains/catalogue/Category.ts"
+import type { Habit } from "../../../../domains/catalogue/Habit.ts"
 import { CategoryId, HabitId } from "../../../../kernel/Ids.ts"
 
 export const Draft = Schema.Struct({

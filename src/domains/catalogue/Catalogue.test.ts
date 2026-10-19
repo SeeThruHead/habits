@@ -3,7 +3,8 @@ import { Effect, Exit, Layer } from "effect"
 import { atNow, breakTable, givenCategory, givenHabit, Infrastructure, rowCount } from "../../../test/support.ts"
 import { CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
 import { Catalogue } from "./Catalogue.ts"
-import { CategoryName, HabitName, PerWeek, configOf, withDefaults } from "./model.ts"
+import { CategoryName } from "./Category.ts"
+import { HabitName, PerWeek, configOf, withDefaults } from "./Habit.ts"
 
 const TestLayer = Catalogue.layer.pipe(Layer.provideMerge(Infrastructure))
 

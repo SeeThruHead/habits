@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
-import { Hue } from "../../domains/catalogue/model.ts"
-import { Appearance, Look, Mode, Palette, defaultAppearance } from "../../domains/identity/model.ts"
+import { Hue } from "../../domains/catalogue/Hue.ts"
+import { Appearance, Look, Mode, Palette, defaultAppearance } from "../../domains/identity/Preferences.ts"
 import { colors, shape } from "./tokens.stylex.ts"
 
 export { Appearance, Hue, Look, Mode, Palette, defaultAppearance }

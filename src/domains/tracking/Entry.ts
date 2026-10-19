@@ -1,8 +1,9 @@
-import { Schema } from "effect"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
+import { Schema } from "effect"
 
 export const EntryKind = Schema.Literals(["done", "retracted"])
+
 export type EntryKind = typeof EntryKind.Type
 
 export const Entry = Schema.Struct({
@@ -14,6 +15,7 @@ export const Entry = Schema.Struct({
   deviceId: DeviceId,
   retracts: Schema.NullOr(EntryId)
 })
+
 export type Entry = typeof Entry.Type
 
 export class FutureDay extends Schema.TaggedError<FutureDay, { readonly brand: unique symbol }>()("FutureDay", {
@@ -54,12 +56,6 @@ export class DayFull extends Schema.TaggedError<DayFull, { readonly brand: uniqu
       : `That's already logged ${this.limit} times for that day, the most it takes`
   }
 }
-
-export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Schema.brand("Count"))
-export type Count = typeof Count.Type
-
-export const DayCount = Schema.Struct({ habitId: HabitId, day: Day, count: Count })
-export type DayCount = typeof DayCount.Type
 
 const retractedIds = (entries: ReadonlyArray<Entry>): ReadonlySet<EntryId> =>
   new Set(entries.flatMap((entry) => (entry.retracts === null ? [] : [entry.retracts])))

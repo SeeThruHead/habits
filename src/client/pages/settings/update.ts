@@ -1,8 +1,8 @@
 import { Option, Schema } from "effect"
 import type { Update } from "foldkit"
 import { defineMessageUnion } from "foldkit/message"
+import { ApiTokenName } from "../../../domains/identity/ApiToken.ts"
 import {
-  ApiTokenName,
   Look,
   MinuteOfDay,
   Mode,
@@ -10,8 +10,8 @@ import {
   Percent,
   PreferencesPatch,
   ReminderSlot
-} from "../../../domains/identity/model.ts"
-import type { Preferences } from "../../../domains/identity/model.ts"
+} from "../../../domains/identity/Preferences.ts"
+import type { Preferences } from "../../../domains/identity/Preferences.ts"
 import { DayCutoffHour } from "../../../kernel/Day.ts"
 import { ApiTokenId } from "../../../kernel/Ids.ts"
 

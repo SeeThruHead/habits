@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { Update } from "foldkit"
 import { defineMessageUnion } from "foldkit/message"
-import { Board, Span, Tile, TileKey, TileKind, TileRef } from "../../../domains/dashboards/model.ts"
+import { Board, Span, Tile, TileKey, TileKind, TileRef } from "../../../domains/dashboards/Board.ts"
 import { HabitId } from "../../../kernel/Ids.ts"
 import { Weeks } from "../../lib/range.ts"
 

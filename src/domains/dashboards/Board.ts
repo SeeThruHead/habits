@@ -1,9 +1,10 @@
-import { Schema } from "effect"
 import { BoardId } from "../../kernel/Ids.ts"
+import { Schema } from "effect"
 
 export const BoardName = Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty(), Schema.isMaxLength(60)).pipe(
   Schema.brand("BoardName")
 )
+
 export type BoardName = typeof BoardName.Type
 
 export const TileKind = Schema.Literals([
@@ -17,24 +18,31 @@ export const TileKind = Schema.Literals([
   "slips",
   "slot"
 ])
+
 export type TileKind = typeof TileKind.Type
 
 export const Span = Schema.Literals([4, 6, 8, 12])
+
 export type Span = typeof Span.Type
 
 export const TileKey = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/)).pipe(Schema.brand("TileKey"))
+
 export type TileKey = typeof TileKey.Type
 
 export const TileRef = Schema.String.check(Schema.isMaxLength(64)).pipe(Schema.brand("TileRef"))
+
 export type TileRef = typeof TileRef.Type
 
 export const Tile = Schema.Struct({ key: TileKey, kind: TileKind, span: Span, ref: TileRef })
+
 export type Tile = typeof Tile.Type
 
 export const BoardLayout = Schema.Struct({ name: BoardName, tiles: Schema.Array(Tile).check(Schema.isMaxLength(40)) })
+
 export type BoardLayout = typeof BoardLayout.Type
 
 export const Board = Schema.Struct({ id: BoardId, ...BoardLayout.fields })
+
 export type Board = typeof Board.Type
 
 export class BoardNotFound extends Schema.TaggedError<BoardNotFound, { readonly brand: unique symbol }>()(

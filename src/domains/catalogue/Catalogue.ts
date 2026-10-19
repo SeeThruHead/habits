@@ -4,8 +4,11 @@ import { AuditId, CategoryId, HabitId } from "../../kernel/Ids.ts"
 import type { UserId } from "../../kernel/Ids.ts"
 import { newId } from "../../kernel/NewId.ts"
 import { CatalogueRepo } from "./CatalogueRepo.ts"
-import { CategoryNotFound, HabitNotFound } from "./model.ts"
-import type { Category, CategoryFields, Change, Habit, HabitConfig } from "./model.ts"
+import { CategoryNotFound } from "./Category.ts"
+import { HabitNotFound } from "./Habit.ts"
+import type { Category, CategoryFields } from "./Category.ts"
+import type { Change } from "./Change.ts"
+import type { Habit, HabitConfig } from "./Habit.ts"
 
 export class Catalogue extends Context.Service<
   Catalogue,

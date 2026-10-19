@@ -33,8 +33,10 @@ const expected = [
   "src/client/pages/today/Markup.ts house(markup-in-components) 4",
   "src/client/pages/today/TodayPage.ts house(boundaries) 1",
   "src/client/pages/today/TodayPage.ts house(boundaries) 3",
+  "src/client/pages/today/TodayPage.ts house(boundaries) 4",
   "src/domains/catalogue/Catalogue.ts house(boundaries) 1",
   "src/domains/catalogue/Catalogue.ts house(boundaries) 2",
+  "src/domains/tracking/Streak.ts house(boundaries) 2",
   "src/features/log/handlers.ts house(boundaries) 1"
 ]
 

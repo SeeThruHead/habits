@@ -4,8 +4,8 @@ import { BoardId } from "../../kernel/Ids.ts"
 import type { UserId } from "../../kernel/Ids.ts"
 import { newId } from "../../kernel/NewId.ts"
 import { DashboardsRepo } from "./DashboardsRepo.ts"
-import { BoardNotFound, defaultLayouts } from "./model.ts"
-import type { Board, BoardLayout } from "./model.ts"
+import { BoardNotFound, defaultLayouts } from "./Board.ts"
+import type { Board, BoardLayout } from "./Board.ts"
 
 export class Dashboards extends Context.Service<
   Dashboards,

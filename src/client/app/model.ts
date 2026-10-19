@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect"
-import { Board } from "../../domains/dashboards/model.ts"
+import { Board } from "../../domains/dashboards/Board.ts"
 import { ProfileView } from "../../features/account/contract.ts"
 import { Catalogue } from "../../features/habits/contract.ts"
 import { Counts } from "../../features/log/contract.ts"

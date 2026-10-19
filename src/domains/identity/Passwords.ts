@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Schema } from "effect"
-import { PasswordHash } from "./model.ts"
-import type { Password } from "./model.ts"
+import { PasswordHash } from "./Account.ts"
+import type { Password } from "./Account.ts"
 
 export class Passwords extends Context.Service<
   Passwords,

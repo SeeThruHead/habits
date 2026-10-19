@@ -1,4 +1,5 @@
-import type { Hue, Slot } from "../../../domains/catalogue/model.ts"
+import type { Slot } from "../../../domains/catalogue/Habit.ts"
+import type { Hue } from "../../../domains/catalogue/Hue.ts"
 import type { CategoryId, HabitId } from "../../../kernel/Ids.ts"
 import type { Weeks } from "../../lib/range.ts"
 import { beforeLast, columnAverage, lastDays, percent, visibleDays } from "../../lib/series.ts"

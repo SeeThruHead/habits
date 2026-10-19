@@ -1,8 +1,11 @@
 import { Option, Result, Schema } from "effect"
 import type { Update } from "foldkit"
 import { defineMessageUnion } from "foldkit/message"
-import { CategoryFields, CategoryName, HabitConfig, Hue } from "../../../domains/catalogue/model.ts"
-import type { Category, Habit } from "../../../domains/catalogue/model.ts"
+import { CategoryFields, CategoryName } from "../../../domains/catalogue/Category.ts"
+import { HabitConfig } from "../../../domains/catalogue/Habit.ts"
+import { Hue } from "../../../domains/catalogue/Hue.ts"
+import type { Category } from "../../../domains/catalogue/Category.ts"
+import type { Habit } from "../../../domains/catalogue/Habit.ts"
 import { CategoryId, HabitId } from "../../../kernel/Ids.ts"
 import * as Editor from "./editor/draft.ts"
 

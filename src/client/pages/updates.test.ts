@@ -8,8 +8,8 @@ import * as Settings from "./settings/update.ts"
 import * as Progress from "./progress/update.ts"
 import * as Today from "./today/update.ts"
 import { categories, habits, boards, data } from "../sample/sample.ts"
-import { TileKey, TileRef } from "../../domains/dashboards/model.ts"
-import { defaultPreferences } from "../../domains/identity/model.ts"
+import { TileKey, TileRef } from "../../domains/dashboards/Board.ts"
+import { defaultPreferences } from "../../domains/identity/Preferences.ts"
 
 const required = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("sample fixture is missing")

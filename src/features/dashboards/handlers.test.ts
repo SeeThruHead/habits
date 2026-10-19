@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { asActor, atNow, signedIn, TestServices } from "../../../test/support.ts"
-import { BoardName } from "../../domains/dashboards/model.ts"
+import { BoardName } from "../../domains/dashboards/Board.ts"
 import { BoardId } from "../../kernel/Ids.ts"
 import { createBoard, deleteBoard, listBoards, saveBoard } from "./handlers.ts"
 

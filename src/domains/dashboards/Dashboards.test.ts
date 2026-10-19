@@ -3,7 +3,7 @@ import { Effect, Exit, Layer } from "effect"
 import { atNow, breakTable, Infrastructure } from "../../../test/support.ts"
 import { BoardId, UserId } from "../../kernel/Ids.ts"
 import { Dashboards } from "./Dashboards.ts"
-import { BoardName, TileKey, TileRef, defaultLayouts } from "./model.ts"
+import { BoardName, TileKey, TileRef, defaultLayouts } from "./Board.ts"
 
 const TestLayer = Dashboards.layer.pipe(Layer.provideMerge(Infrastructure))
 

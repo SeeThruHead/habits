@@ -1,15 +1,7 @@
 import { Schema } from "effect"
-import {
-  Category,
-  CategoryName,
-  CategoryNotFound,
-  Habit,
-  HabitKind,
-  HabitName,
-  HabitNotFound,
-  HabitOptions,
-  Hue
-} from "../../domains/catalogue/model.ts"
+import { Category, CategoryName, CategoryNotFound } from "../../domains/catalogue/Category.ts"
+import { Habit, HabitKind, HabitName, HabitNotFound, HabitOptions } from "../../domains/catalogue/Habit.ts"
+import { Hue } from "../../domains/catalogue/Hue.ts"
 import * as Action from "../../framework/Action.ts"
 import { CategoryId, HabitId } from "../../kernel/Ids.ts"
 

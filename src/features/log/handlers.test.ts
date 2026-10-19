@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { asActor, at, atNow, givenCategory, givenHabit, now, signedIn, TestServices } from "../../../test/support.ts"
-import { Target } from "../../domains/catalogue/model.ts"
+import { Target } from "../../domains/catalogue/Habit.ts"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
 import { getCounts, historyDays, logHabit, undoEntry, undoLast } from "./handlers.ts"

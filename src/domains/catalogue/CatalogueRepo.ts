@@ -1,22 +1,10 @@
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { AuditId, CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
-import {
-  Category,
-  CategoryName,
-  Change,
-  Habit,
-  HabitKind,
-  HabitName,
-  Hue,
-  Measure,
-  PerWeek,
-  RestDays,
-  Slot,
-  Target,
-  Unit,
-  Weight
-} from "./model.ts"
+import { Category, CategoryName } from "./Category.ts"
+import { Change } from "./Change.ts"
+import { Habit, HabitKind, HabitName, Measure, PerWeek, RestDays, Slot, Target, Unit, Weight } from "./Habit.ts"
+import { Hue } from "./Hue.ts"
 
 export class CatalogueRepoError extends Schema.TaggedError<CatalogueRepoError, { readonly brand: unique symbol }>()(
   "CatalogueRepoError",

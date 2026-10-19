@@ -1,7 +1,7 @@
 import { Cause, Context, DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { BoardId, UserId } from "../../kernel/Ids.ts"
-import { Board, BoardName, Tile } from "./model.ts"
+import { Board, BoardName, Tile } from "./Board.ts"
 
 export class DashboardsRepoError extends Schema.TaggedError<DashboardsRepoError, { readonly brand: unique symbol }>()(
   "DashboardsRepoError",

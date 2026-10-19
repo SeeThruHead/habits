@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { Count } from "../../domains/tracking/model.ts"
-import { RestDays, Target } from "../../domains/catalogue/model.ts"
+import { Count } from "../../domains/tracking/DayCount.ts"
+import { RestDays, Target } from "../../domains/catalogue/Habit.ts"
 import { Day, addDays } from "../../kernel/Day.ts"
 import { habits, categories } from "../sample/sample.ts"
 import * as D from "./derive.ts"

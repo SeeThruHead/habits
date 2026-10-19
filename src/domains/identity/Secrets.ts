@@ -1,6 +1,6 @@
 import { Crypto, Effect, Schema } from "effect"
 import { Base64Url, Hex } from "effect/encoding"
-import { Secret, SecretHash } from "./model.ts"
+import { Secret, SecretHash } from "./ApiToken.ts"
 
 export const generate = Effect.gen(function* () {
   const crypto = yield* Crypto.Crypto

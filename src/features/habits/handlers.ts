@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { Catalogue } from "../../domains/catalogue/Catalogue.ts"
-import { configOf, withDefaults } from "../../domains/catalogue/model.ts"
+import { configOf, withDefaults } from "../../domains/catalogue/Habit.ts"
 import * as Handler from "../../framework/Handler.ts"
 import { Actor } from "../../kernel/Actor.ts"
 import { ArchiveHabit, CreateCategory, CreateHabit, ListHabits, UpdateCategory, UpdateHabit } from "./contract.ts"

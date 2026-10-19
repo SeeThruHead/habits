@@ -1,13 +1,7 @@
 import { Schema } from "effect"
-import {
-  ApiTokenName,
-  ApiTokenNotFound,
-  ApiTokenSummary,
-  Preferences,
-  PreferencesPatch,
-  Profile,
-  Secret
-} from "../../domains/identity/model.ts"
+import { Profile } from "../../domains/identity/Account.ts"
+import { ApiTokenName, ApiTokenNotFound, ApiTokenSummary, Secret } from "../../domains/identity/ApiToken.ts"
+import { Preferences, PreferencesPatch } from "../../domains/identity/Preferences.ts"
 import * as Action from "../../framework/Action.ts"
 import { Day } from "../../kernel/Day.ts"
 import { ApiTokenId } from "../../kernel/Ids.ts"

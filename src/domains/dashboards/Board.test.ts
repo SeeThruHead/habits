@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { BoardId } from "../../kernel/Ids.ts"
-import { BoardLayout, BoardNotFound, TileKey, defaultLayouts } from "./model.ts"
+import { BoardLayout, BoardNotFound, TileKey, defaultLayouts } from "./Board.ts"
 
 describe("dashboards model", () => {
   it("the default boards are valid layouts whose tiles each have their own key and fill whole rows", () => {

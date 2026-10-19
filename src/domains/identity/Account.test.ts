@@ -1,18 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Arbitrary, Schema } from "effect"
-import {
-  ApiTokenNotFound,
-  BadCredentials,
-  Password,
-  PreferencesPatch,
-  StoredSettings,
-  Username,
-  UsernameTaken,
-  applyPatch,
-  defaultPreferences,
-  defaultSettings,
-  passwordSubject
-} from "./model.ts"
+import { BadCredentials, Password, Username, UsernameTaken, passwordSubject } from "./Account.ts"
+import { ApiTokenNotFound } from "./ApiToken.ts"
+import { PreferencesPatch, StoredSettings, applyPatch, defaultPreferences, defaultSettings } from "./Preferences.ts"
 import { ApiTokenId } from "../../kernel/Ids.ts"
 
 describe("identity model", () => {

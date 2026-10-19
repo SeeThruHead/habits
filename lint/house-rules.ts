@@ -1,5 +1,6 @@
 import * as Path from "node:path"
 import { Predicate } from "effect"
+import { isPureDomainModule, isServerOnlyDomainFile } from "./layout.ts"
 
 type Loc = { readonly start: { readonly line: number }; readonly end: { readonly line: number } }
 
@@ -88,8 +89,6 @@ const isEntryPoint = (file: string): boolean => {
 const serverOnlyTargets: ReadonlyArray<RegExp> = [
   /\/handlers\.ts$/,
   /Repo\.ts$/,
-  /^domains\/[^/]+\/(?!model\.ts$)[A-Z][^/]*\.ts$/,
-  /^domains\/[^/]+\/migrations\.ts$/,
   /^framework\/(Handler|Database|Outbox|OutboxRepo|Authentication|Transport|Observability|migrations)\.ts$/,
   /^app\/(Handlers|Routes|Tools|server|migrations)\.ts$/
 ]
@@ -114,7 +113,19 @@ const mayImportSql = (file: string, path: string | undefined): boolean => {
   return path?.startsWith("framework/") === true
 }
 
-const boundaryViolation = (file: string, specifier: string): string | undefined => {
+const isServerOnly = (target: string | undefined): boolean => {
+  if (target === undefined) return false
+  if (isServerOnlyDomainFile(target)) return true
+
+  return serverOnlyTargets.some((pattern) => pattern.test(target))
+}
+
+const serviceBuilders = new Set(["Context", "Layer"])
+
+const importsService = (specifier: string, names: ReadonlyArray<string>): boolean =>
+  specifier === "effect" && names.some((name) => serviceBuilders.has(name))
+
+const boundaryViolation = (file: string, specifier: string, names: ReadonlyArray<string>): string | undefined => {
   const from = srcPath(file)
   const target = resolveTarget(file, specifier)
   const fromDomain = domainOf(from)
@@ -124,8 +135,9 @@ const boundaryViolation = (file: string, specifier: string): string | undefined 
     return `domains/${fromDomain} must not import domains/${targetDomain}; put cross-domain steps in a handler`
   if (isSqlImport(specifier) && !mayImportSql(file, from))
     return "only *Repo.ts, migrations.ts and framework/ may import effect/sql"
-  if (isClientFile(from) && target !== undefined && serverOnlyTargets.some((pattern) => pattern.test(target)))
-    return `client code must not import server code (${target})`
+  if (isClientFile(from) && isServerOnly(target)) return `client code must not import server code (${target})`
+  if (isPureDomainModule(from ?? "") && importsService(specifier, names))
+    return "a concept module holds types and pure functions; services and layers belong in the domain's service"
   if (isClientFile(from) && serverOnlyPackages.some((pattern) => pattern.test(specifier)))
     return `client code must not import ${specifier}`
   if (posix(file).endsWith("/handlers.ts") && /^effect\/(rpc|ai|http)/.test(specifier))
@@ -134,11 +146,22 @@ const boundaryViolation = (file: string, specifier: string): string | undefined 
   return undefined
 }
 
+const importedNames = (node: Node): ReadonlyArray<string> => {
+  const specifiers = field(node, "specifiers")
+  if (!Array.isArray(specifiers)) return []
+
+  return specifiers.flatMap((specifier: unknown) => {
+    const name = nameOf(field(specifier, "imported"))
+
+    return name === undefined ? [] : [name]
+  })
+}
+
 const checkSource = (context: Context) => (node: Node) => {
   const specifier = stringValue(field(node, "source"))
   if (specifier === undefined) return
 
-  const message = boundaryViolation(context.filename, specifier)
+  const message = boundaryViolation(context.filename, specifier, importedNames(node))
   if (message === undefined) return
 
   context.report({ node, message })

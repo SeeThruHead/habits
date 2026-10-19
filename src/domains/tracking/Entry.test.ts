@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { DateTime } from "effect"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
-import { DayFull, NotUndoable, NothingToUndo, completedDays } from "./model.ts"
-import type { Entry } from "./model.ts"
+import { DayFull, NotUndoable, NothingToUndo, completedDays } from "./Entry.ts"
+import type { Entry } from "./Entry.ts"
 
 const habitId = HabitId.make("01900000-0000-7000-8000-0000000000c1")
 const deviceId = DeviceId.make("01900000-0000-7000-8000-0000000000d1")

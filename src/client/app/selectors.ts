@@ -1,5 +1,6 @@
-import type { Category, Habit } from "../../domains/catalogue/model.ts"
-import type { Preferences } from "../../domains/identity/model.ts"
+import type { Category } from "../../domains/catalogue/Category.ts"
+import type { Habit } from "../../domains/catalogue/Habit.ts"
+import type { Preferences } from "../../domains/identity/Preferences.ts"
 import type { Counts } from "../../features/log/contract.ts"
 import type { Day } from "../../kernel/Day.ts"
 import {

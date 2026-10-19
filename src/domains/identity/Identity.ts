@@ -6,26 +6,12 @@ import type { Day, DayClock } from "../../kernel/Day.ts"
 import { ApiTokenId, SessionId, UserId } from "../../kernel/Ids.ts"
 import { newId } from "../../kernel/NewId.ts"
 import { IdentityRepo } from "./IdentityRepo.ts"
-import {
-  ApiTokenNotFound,
-  BadCredentials,
-  UsernameTaken,
-  applyPatch,
-  defaultPreferences,
-  passwordSubject
-} from "./model.ts"
-import type {
-  ApiTokenName,
-  ApiTokenSummary,
-  DisplayName,
-  Password,
-  Preferences,
-  PreferencesPatch,
-  Profile,
-  Secret,
-  Subject,
-  Username
-} from "./model.ts"
+import { BadCredentials, UsernameTaken, passwordSubject } from "./Account.ts"
+import { ApiTokenNotFound } from "./ApiToken.ts"
+import { applyPatch, defaultPreferences } from "./Preferences.ts"
+import type { DisplayName, Password, Profile, Subject, Username } from "./Account.ts"
+import type { ApiTokenName, ApiTokenSummary, Secret } from "./ApiToken.ts"
+import type { Preferences, PreferencesPatch } from "./Preferences.ts"
 import { Passwords } from "./Passwords.ts"
 import * as Secrets from "./Secrets.ts"
 

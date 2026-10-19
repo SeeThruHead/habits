@@ -7,7 +7,9 @@ import { DayCutoffHour, TimeZoneName } from "../../kernel/Day.ts"
 import { UserId } from "../../kernel/Ids.ts"
 import { Identity } from "./Identity.ts"
 import { IdentityRepo } from "./IdentityRepo.ts"
-import { ApiTokenName, DisplayName, MinuteOfDay, Password, Percent, Subject, Username } from "./model.ts"
+import { DisplayName, Password, Subject, Username } from "./Account.ts"
+import { ApiTokenName } from "./ApiToken.ts"
+import { MinuteOfDay, Percent } from "./Preferences.ts"
 import { Passwords } from "./Passwords.ts"
 
 const TestLayer = Layer.mergeAll(Identity.layerNoDeps, Identity.actorResolverNoDeps).pipe(
