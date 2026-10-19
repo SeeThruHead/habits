@@ -18,7 +18,8 @@
     "test:server": "bun --bun vitest run --config vitest.server.config.ts",
     "test:components": "bun --bun vitest run --config vitest.components.config.ts",
     "test:e2e": "bddgen && playwright test",
-    "build:client": "vite build"
+    "build:client": "vite build",
+    "browsers:install": "playwright install --with-deps chromium"
   },
   "dependencies": {
     "@effect/platform-browser": "4.0.5",
@@ -29,11 +30,13 @@
     "@fontsource-variable/nunito": "5.3.0",
     "@stylexjs/stylex": "0.19.1",
     "effect": "4.0.5",
-    "foldkit": "0.168.0"
+    "foldkit": "0.168.0",
+    "openid-client": "6.8.8"
   },
   "devDependencies": {
     "@effect/tsgo": "0.53.4",
     "@effect/vitest": "4.0.5",
+    "@moonrepo/cli": "2.6.2",
     "@playwright/test": "1.64.1",
     "@storybook/addon-vitest": "10.6.2",
     "@storybook/html-vite": "10.6.2",

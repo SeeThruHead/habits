@@ -57,12 +57,11 @@ export const moved = (tiles: ReadonlyArray<Tile>, key: TileKey, by: number): Rea
 
 export const freshKey = (tiles: ReadonlyArray<Tile>, kind: TileKind, ref: TileRef): TileKey => {
   const base = [kind, ref].filter((part) => part !== "").join("-")
-  const taken = new Set(tiles.map((tile) => tile.key))
-  const suffix = Array.from({ length: tiles.length + 1 }, (_, index) => index + 1).find(
-    (index) => !taken.has(TileKey.make(`${base}-${index}`))
-  )
+  const taken = new Set<string>(tiles.map((tile) => tile.key))
+  const free = (index: number): TileKey =>
+    taken.has(`${base}-${index}`) ? free(index + 1) : TileKey.make(`${base}-${index}`)
 
-  return TileKey.make(`${base}-${suffix ?? tiles.length + 1}`)
+  return free(1)
 }
 
 const added = (tiles: ReadonlyArray<Tile>, kind: TileKind, ref: TileRef): ReadonlyArray<Tile> => [

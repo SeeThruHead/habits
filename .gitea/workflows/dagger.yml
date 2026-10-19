@@ -1,0 +1,28 @@
+name: habits
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: homelab
+    env:
+      DAGGER_NO_NAG: "1"
+      DOCKER_HOST: tcp://172.17.0.1:2375
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Dagger
+        run: curl -fsSL https://dl.dagger.io/dagger/install.sh | BIN_DIR=/usr/local/bin DAGGER_VERSION=0.21.7 sh
+      - name: Check
+        run: dagger call check --source .
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: dagger call publish --source . --registry-token env:REGISTRY_TOKEN --revision "$GITHUB_SHA" > image.txt
+      - name: Deploy through homelab
+        if: github.event_name == 'push'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: dagger call deploy --source . --registry-token env:REGISTRY_TOKEN --revision "$GITHUB_SHA" --image "$(cat image.txt)"

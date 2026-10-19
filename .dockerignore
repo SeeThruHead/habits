@@ -1,0 +1,14 @@
+.git
+.data*
+.env*
+node_modules
+dist
+coverage
+.tickets
+.reference
+dagger
+.moon
+*.db
+*.db-*
+test-results
+playwright-report

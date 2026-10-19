@@ -13,6 +13,7 @@ const styles = stylex.create({
     borderRadius: shape.radiusControl,
     backgroundColor: colors.empty
   },
+  wide: { display: "flex", width: "100%", boxSizing: "border-box", flexWrap: "nowrap" },
   crispGroup: { backgroundColor: "transparent", borderWidth: "1px", borderStyle: "solid", borderColor: colors.line },
   option: {
     appearance: "none",
@@ -26,8 +27,13 @@ const styles = stylex.create({
     paddingInline: "11px",
     borderRadius: shape.radiusControl,
     cursor: "pointer",
-    whiteSpace: "nowrap"
+    whiteSpace: "nowrap",
+    outlineStyle: { default: "none", ":focus-visible": "solid" },
+    outlineWidth: "2px",
+    outlineColor: colors.accent,
+    outlineOffset: "1px"
   },
+  wideOption: { flex: 1, paddingBlock: "8px", fontSize: "14px" },
   on: { backgroundColor: colors.raised, color: colors.ink, boxShadow: colors.shadow },
   crispOn: { backgroundColor: colors.ink, color: colors.bg, boxShadow: "none" }
 })
@@ -37,6 +43,7 @@ export type Choice<A> = { readonly value: A; readonly label: string }
 export type SegmentedProps<M, A> = {
   readonly look: Look
   readonly label: string
+  readonly wide?: boolean
   readonly options: ReadonlyArray<Choice<A>>
   readonly selected: A
   readonly onChoose: (value: A) => M
@@ -44,13 +51,23 @@ export type SegmentedProps<M, A> = {
 
 export const Segmented = <M, const A extends string | number>(h: HtmlBuilder<M>, props: SegmentedProps<M, A>): Html =>
   h.div(
-    [...sx(h, styles.group, props.look === "crisp" && styles.crispGroup), h.Role("group"), h.AriaLabel(props.label)],
+    [
+      ...sx(h, styles.group, props.wide === true && styles.wide, props.look === "crisp" && styles.crispGroup),
+      h.Role("group"),
+      h.AriaLabel(props.label)
+    ],
     props.options.map((option) => {
       const on = option.value === props.selected
 
       return h.button(
         [
-          ...sx(h, styles.option, on && styles.on, on && props.look === "crisp" && styles.crispOn),
+          ...sx(
+            h,
+            styles.option,
+            props.wide === true && styles.wideOption,
+            on && styles.on,
+            on && props.look === "crisp" && styles.crispOn
+          ),
           h.Type("button"),
           h.AriaPressed(on ? "true" : "false"),
           h.OnClick(props.onChoose(option.value))

@@ -9,11 +9,14 @@ import { IdentityRepo } from "../domains/identity/IdentityRepo.ts"
 import { Passwords } from "../domains/identity/Passwords.ts"
 import { Tracking } from "../domains/tracking/Tracking.ts"
 import * as Authentication from "../framework/Authentication.ts"
+import { Oidc } from "../framework/Oidc.ts"
+import type { OidcConfig } from "../framework/Oidc.ts"
 import { Outbox } from "../framework/Outbox.ts"
 import { OutboxRepo } from "../framework/OutboxRepo.ts"
 import * as AccountRoutes from "./AccountRoutes.ts"
 import { Api } from "./Api.ts"
 import { RpcHandlers, ToolHandlers } from "./Handlers.ts"
+import * as OidcRoutes from "./OidcRoutes.ts"
 import { Tools } from "./Tools.ts"
 
 export const version = "0.1.0"
@@ -57,6 +60,7 @@ export const Workers = Outbox.worker.pipe(Layer.provide(Framework))
 export type Options = {
   readonly cookie: AccountRoutes.CookiePolicy
   readonly clientRoot: Option.Option<string>
+  readonly oidc?: OidcConfig
 }
 
 const Client = (root: Option.Option<string>) =>
@@ -65,10 +69,16 @@ const Client = (root: Option.Option<string>) =>
     onSome: (path) => HttpStaticServer.layer({ root: path, spa: true })
   })
 
+const Login = (options: Options) =>
+  options.oidc === undefined
+    ? AccountRoutes.layer(options.cookie)
+    : Layer.mergeAll(
+        AccountRoutes.layer(options.cookie, false),
+        OidcRoutes.layer(options.cookie, options.oidc.redirectUri).pipe(Layer.provide(Oidc.layer(options.oidc)))
+      )
+
 export const RoutesWith = (options: Options) =>
-  Layer.mergeAll(Rpc, Mcp, Health, AccountRoutes.layer(options.cookie), Client(options.clientRoot)).pipe(
-    Layer.provide(Services)
-  )
+  Layer.mergeAll(Rpc, Mcp, Health, Login(options), Client(options.clientRoot)).pipe(Layer.provide(Services))
 
 export const Routes = RoutesWith({ cookie: { secure: false }, clientRoot: Option.none() })
 

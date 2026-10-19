@@ -11,10 +11,13 @@ const styles = stylex.create({
   error: { fontSize: "14px", fontWeight: 650, color: colors.clay, margin: "0 0 14px" }
 })
 
-export type FieldProps = { readonly label: string; readonly children: ReadonlyArray<Html> }
+export type FieldProps = { readonly label?: string; readonly children: ReadonlyArray<Html> }
 
 export const Field = <M>(h: HtmlBuilder<M>, props: FieldProps): Html =>
-  h.div(sx(h, styles.field), [h.div(sx(h, styles.label), [props.label]), ...props.children])
+  h.div(sx(h, styles.field), [
+    ...(props.label === undefined ? [] : [h.div(sx(h, styles.label), [props.label])]),
+    ...props.children
+  ])
 
 export type FieldLineProps = { readonly text: string; readonly control: Html }
 

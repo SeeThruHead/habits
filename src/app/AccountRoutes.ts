@@ -65,13 +65,22 @@ const logOut = Effect.gen(function* () {
   )
 })
 
-export const layer = (policy: CookiePolicy) =>
+export const layer = (policy: CookiePolicy, passwordLogin = true) =>
   HttpRouter.use(
     Effect.fnUntraced(function* (router) {
       const context = yield* Effect.context<Needs>()
+      const disabled = failure(403, "Use Pocket ID to sign in")
 
-      yield* router.add("POST", "/auth/signup", signUp(policy).pipe(Effect.provideContext(context)))
-      yield* router.add("POST", "/auth/login", logIn(policy).pipe(Effect.provideContext(context)))
+      yield* router.add(
+        "POST",
+        "/auth/signup",
+        (passwordLogin ? signUp(policy) : disabled).pipe(Effect.provideContext(context))
+      )
+      yield* router.add(
+        "POST",
+        "/auth/login",
+        (passwordLogin ? logIn(policy) : disabled).pipe(Effect.provideContext(context))
+      )
       yield* router.add("POST", "/auth/logout", logOut.pipe(Effect.provideContext(context)))
     })
   )

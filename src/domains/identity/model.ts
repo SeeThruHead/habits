@@ -18,7 +18,7 @@ export const Username = Schema.String.check(
 export type Username = typeof Username.Type
 
 export const Password = Schema.String.check(
-  Schema.isMinLength(8, { message: "at least 8 characters" }),
+  Schema.isNonEmpty({ message: "enter a password" }),
   Schema.isMaxLength(200)
 ).pipe(Schema.brand("Password"))
 export type Password = typeof Password.Type

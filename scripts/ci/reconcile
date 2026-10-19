@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_KEY_0=credential.helper
+export GIT_CONFIG_VALUE_0='!f() { echo username=sth; echo "password=$GITEA_TOKEN"; }; f'
+remote=https://gitea.sthloc.vip/sth
+head=$(git ls-remote "$remote/habits.git" refs/heads/main | cut -f1)
+if [ "$head" != "$HABITS_REVISION" ]; then
+  echo "A newer habits commit exists; skipping this deployment."
+  exit 0
+fi
+case "$HABITS_IMAGE" in
+  gitea.sthloc.vip/sth/habits:*@sha256:*) ;;
+  *) echo "Unexpected image reference" >&2; exit 1 ;;
+esac
+git clone --depth 1 "$remote/homelab.git" /homelab
+cd /homelab
+if [ ! -f hosts/ubuntu-docker/stacks/habits/compose.yaml ]; then
+  echo "Image published. Bootstrap the homelab stack with this digest: $HABITS_IMAGE"
+  exit 0
+fi
+git config user.name "Habits CI"
+git config user.email "habits-ci@sthloc.vip"
+./scripts/ci/pin habits gitea.sthloc.vip/sth/habits "${HABITS_IMAGE##*@}"
+if git diff --quiet; then
+  echo "Homelab already uses this image."
+  exit 0
+fi
+git status --short
+git add hosts/ubuntu-docker/stacks/habits/compose.yaml
+git diff --cached --stat
+git commit -m "deploy: habits ${HABITS_REVISION}"
+git pull --rebase origin main
+git status --short
+git push origin HEAD:main

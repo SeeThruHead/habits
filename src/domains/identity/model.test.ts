@@ -16,12 +16,12 @@ import {
 import { ApiTokenId } from "../../kernel/Ids.ts"
 
 describe("identity model", () => {
-  it("usernames are lowercase handles and passwords have a minimum length", () => {
+  it("usernames are lowercase handles and any non-empty password is accepted", () => {
     assert.isTrue(Schema.is(Username)("shane.k"))
     assert.isFalse(Schema.is(Username)("Shane"))
     assert.isFalse(Schema.is(Username)("ab"))
-    assert.isFalse(Schema.is(Password)("short"))
-    assert.isTrue(Schema.is(Password)("long enough"))
+    assert.isFalse(Schema.is(Password)(""))
+    assert.isTrue(Schema.is(Password)("a"))
   })
 
   it.prop("a patch changes exactly the fields it names", { patch: Arbitrary.schema(PreferencesPatch) }, ({ patch }) => {

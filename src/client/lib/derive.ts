@@ -1,3 +1,4 @@
+import { DateTime } from "effect"
 import type { Category, Habit } from "../../domains/catalogue/model.ts"
 import { Count } from "../../domains/tracking/model.ts"
 import type { DayCount } from "../../domains/tracking/model.ts"
@@ -77,35 +78,16 @@ export const isResting = (habit: Habit, index: CountIndex, today: Day): boolean 
 
 export const elapsedInWeek = (today: Day): number => daysBetween(weekStart(today), today) + 1
 
-const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const midnight = (day: Day) => DateTime.makeUnsafe(`${day}T00:00:00Z`)
 
-const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const formatted = (options: Intl.DateTimeFormatOptions) => (day: Day) =>
+  DateTime.formatUtc(midnight(day), { locale: "en-US", ...options })
 
-const longMonths = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December"
-]
+export const shortDate = formatted({ month: "short", day: "numeric" })
 
-const parts = (day: Day) => ({
-  month: Number(day.slice(5, 7)) - 1,
-  date: Number(day.slice(8, 10))
-})
+export const longDate = formatted({ month: "long", day: "numeric" })
 
-export const shortDate = (day: Day): string => `${monthNames[parts(day).month] ?? ""} ${parts(day).date}`
-
-export const longDate = (day: Day): string => `${longMonths[parts(day).month] ?? ""} ${parts(day).date}`
-
-export const weekdayOf = (day: Day): string => weekdayNames[daysBetween(weekStart(day), day)] ?? ""
+export const weekdayOf = formatted({ weekday: "long" })
 
 export const weekLabels = (today: Day, weeks: number): ReadonlyArray<string> =>
   Array.from({ length: weeks }, (_, index) => shortDate(addDays(weekStart(today), (index - weeks + 1) * 7)))

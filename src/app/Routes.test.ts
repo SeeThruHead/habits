@@ -1,6 +1,6 @@
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import type { Crypto } from "effect"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
@@ -15,28 +15,42 @@ import { RoutesWith } from "./Routes.ts"
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
-const server = Effect.acquireRelease(
-  Effect.gen(function* () {
-    const context = yield* Effect.context<SqlClient.SqlClient | Crypto.Crypto>()
+const pocketId = {
+  issuer: new URL("https://pocketid.test"),
+  clientId: "habits",
+  clientSecret: Redacted.make("client-secret"),
+  redirectUri: new URL("https://habits.test/auth/oidc/callback")
+}
 
-    return HttpRouter.toWebHandler(
-      RoutesWith({ cookie: { secure: true }, clientRoot: Option.some("test/fixtures/client") }).pipe(
-        Layer.provide([BunServices.layer, BunHttpPlatform.layer]),
-        Layer.provide(Layer.succeedContext(context))
-      ),
-      {
-        disableLogger: true
-      }
+const serverWith = (oidc?: typeof pocketId) =>
+  Effect.acquireRelease(
+    Effect.gen(function* () {
+      const context = yield* Effect.context<SqlClient.SqlClient | Crypto.Crypto>()
+
+      return HttpRouter.toWebHandler(
+        RoutesWith({
+          cookie: { secure: true },
+          clientRoot: Option.some("test/fixtures/client"),
+          ...(oidc === undefined ? {} : { oidc })
+        }).pipe(
+          Layer.provide([BunServices.layer, BunHttpPlatform.layer]),
+          Layer.provide(Layer.succeedContext(context))
+        ),
+        {
+          disableLogger: true
+        }
+      )
+    }),
+    ({ dispose }) => Effect.promise(dispose)
+  ).pipe(
+    Effect.map(
+      ({ handler }): Fetch =>
+        (input, init) =>
+          handler(new Request(new URL(input, "http://habits.test"), init))
     )
-  }),
-  ({ dispose }) => Effect.promise(dispose)
-).pipe(
-  Effect.map(
-    ({ handler }): Fetch =>
-      (input, init) =>
-        handler(new Request(new URL(input, "http://habits.test"), init))
   )
-)
+
+const server = serverWith()
 
 const withHeader =
   (fetch: Fetch, name: string, value: string): Fetch =>
@@ -282,6 +296,20 @@ describe("Routes", () => {
       assert.strictEqual(index.status, 200)
       assert.include(yield* Effect.promise(() => index.text()), "<title>habits</title>")
       assert.strictEqual(yield* Effect.promise(() => health.text()), "ok")
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("with Pocket ID configured, password sign up and log in are refused", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const fetch = yield* serverWith(pocketId)
+
+      const signUp = yield* post(fetch, "/auth/signup", credentials)
+      const logIn = yield* post(fetch, "/auth/login", { username: "shane", password: "correct horse battery" })
+
+      assert.strictEqual(signUp.status, 403)
+      assert.strictEqual(logIn.status, 403)
+      assert.include(yield* Effect.promise(() => logIn.text()), "Pocket ID")
     }).pipe(Effect.provide(TestServices))
   )
 })
