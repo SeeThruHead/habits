@@ -104,6 +104,20 @@ Then("I see {string}", async ({ page }, text: string) => {
   await expect(page.getByText(text).first()).toBeVisible()
 })
 
+When("I lose my connection", async ({ context }) => {
+  await context.setOffline(true)
+})
+
+When("my connection comes back", async ({ context }) => {
+  await context.setOffline(false)
+})
+
+Given("the app is ready to work offline", async ({ page }) => {
+  await page.waitForFunction(async () => (await navigator.serviceWorker.ready).active !== null)
+  await page.reload()
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+})
+
 Then("I no longer see {string}", async ({ page }, text: string) => {
   await expect(page.getByText(text)).toHaveCount(0)
 })

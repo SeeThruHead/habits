@@ -10,6 +10,10 @@ import type { HabitId } from "../../kernel/Ids.ts"
 import type { ApiClient, AuthClient } from "../api/ApiClient.ts"
 import type { AppVersion } from "../api/AppVersion.ts"
 import type { BrowserPush } from "../api/BrowserPush.ts"
+import type { LocalLog } from "../api/LocalLog.ts"
+import type { Crypto } from "effect"
+import { withPending } from "./pending.ts"
+import type { Counts, PendingEntry } from "../../features/log/contract.ts"
 import { adjust, countOn } from "../../domains/tracking/DayCount.ts"
 import * as Log from "../../domains/tracking/Log.ts"
 import * as Auth from "../pages/auth/update.ts"
@@ -26,12 +30,15 @@ import type { Data, Model, Ready } from "./model.ts"
 export type Return = Update.Return<
   Model,
   Message,
-  ApiClient | AuthClient | AppVersion | BrowserPush | OtlpExporter.Flusher
+  ApiClient | AuthClient | AppVersion | BrowserPush | LocalLog | Crypto.Crypto | OtlpExporter.Flusher
 >
 
 type Step = {
   readonly session: Ready
-  readonly commands?: Update.Commands<Message, ApiClient | AuthClient | AppVersion | BrowserPush | OtlpExporter.Flusher>
+  readonly commands?: Update.Commands<
+    Message,
+    ApiClient | AuthClient | AppVersion | BrowserPush | LocalLog | Crypto.Crypto | OtlpExporter.Flusher
+  >
 }
 
 const signedOut = (model: Model): Return => ({
@@ -71,10 +78,19 @@ const tapped = (session: Ready, habitId: HabitId, press: Log.Press): Step => {
   }
 }
 
+const synced = (model: Model, counts: Counts, pending: ReadonlyArray<PendingEntry>): Return => {
+  const next = onReady(model, (session) => ({
+    session: withData(session, (data) => ({ ...data, counts: withPending(counts, pending) }))
+  }))
+
+  return { ...next, model: { ...next.model, offline: false } }
+}
+
 const loaded = (model: Model, data: Data): Return => ({
   model: {
     ...model,
     notice: Option.none(),
+    offline: false,
     session: model.session._tag === "Ready" ? { ...model.session, data } : ready(data, isWide(model))
   },
   commands: model.session._tag === "Ready" ? [] : [Commands.CheckPush()]
@@ -220,7 +236,6 @@ export const update = (model: Model, message: Message): Return =>
     Resized: ({ width }) => ({ model: { ...model, width } }),
     Loaded: ({ data }) => loaded(model, data),
     SignedOut: () => signedOut(model),
-    Stale: () => ({ model, commands: model.session._tag === "Ready" ? [Commands.LoadAll()] : [] }),
     Hidden: () => ({ model, commands: [Commands.FlushTelemetry()] }),
     TelemetryFlushed: () => ({ model }),
     Resumed: () => ({
@@ -247,7 +262,14 @@ export const update = (model: Model, message: Message): Return =>
     GotHabits: ({ message: child }) => onReady(model, (session) => habits(session, child)),
     GotSettings: ({ message: child }) => onReady(model, (session) => settings(session, child)),
     GotDashboard: ({ message: child }) => onReady(model, (session) => dashboard(session, child)),
-    Tapped: () => ({ model }),
+    Synced: ({ counts, pending }) => synced(model, counts, pending),
+    WentOffline: () => ({ model: { ...model, offline: true } }),
+    LoadedOffline: ({ data }) => {
+      const next = loaded(model, data)
+
+      return { ...next, model: { ...next.model, offline: true } }
+    },
+    DismissedOffline: () => ({ model: { ...model, offline: false } }),
     HabitSaved: ({ habit }) =>
       onReady(model, (session) => ({
         session: withData(session, (data) => ({

@@ -7,7 +7,7 @@ Feature: Logging a habit
   Scenario: A tap logs the habit and is traced from the browser to the database
     When I tap "Vitamins"
     Then "Vitamins" is done
-    And the "Tap" trace reaches the database through "LogHabit"
+    And the "Tap" trace reaches the database through "SyncEntries"
 
   Scenario: The log survives a reload
     When I tap "Vitamins"
@@ -18,4 +18,4 @@ Feature: Logging a habit
     When I tap "Vitamins"
     And I hold "Vitamins"
     Then "Vitamins" is not done
-    And the "Tap" trace reaches the database through "UndoLast"
+    And the "Tap" trace reaches the database through "SyncEntries"

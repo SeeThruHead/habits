@@ -1,4 +1,4 @@
-import { Duration, Effect, Option, Schema } from "effect"
+import { DateTime, Duration, Effect, Option, Schema } from "effect"
 import { OtlpExporter } from "effect/observability"
 import * as Command from "foldkit/command"
 import { CategoryFields } from "../../domains/catalogue/Category.ts"
@@ -7,10 +7,13 @@ import { Board } from "../../domains/dashboards/Board.ts"
 import { ApiTokenName } from "../../domains/identity/ApiToken.ts"
 import { PreferencesPatch } from "../../domains/identity/Preferences.ts"
 import { Day } from "../../kernel/Day.ts"
-import { ApiTokenId, HabitId } from "../../kernel/Ids.ts"
+import { ApiTokenId, EntryId, HabitId } from "../../kernel/Ids.ts"
+import { newId } from "../../kernel/NewId.ts"
 import { ApiClient, AuthClient } from "../api/ApiClient.ts"
 import { AppVersion } from "../api/AppVersion.ts"
 import { BrowserPush } from "../api/BrowserPush.ts"
+import { LocalLog } from "../api/LocalLog.ts"
+import { withPending } from "./pending.ts"
 import type { PushState } from "../api/BrowserPush.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Settings from "../pages/settings/update.ts"
@@ -28,21 +31,56 @@ const failed = (error: unknown) => Effect.succeed(Message.Failed({ error: reason
 
 const isUnauthenticated = Schema.is(Schema.TaggedStruct("Unauthenticated", {}))
 
+const isTransport = Schema.is(Schema.TaggedStruct("RpcClientError", {}))
+
+const syncNow = Effect.gen(function* () {
+  const local = yield* LocalLog
+  const api = yield* ApiClient
+  const queued = yield* local.pending
+  const { counts } = yield* api.SyncEntries({ entries: queued })
+
+  yield* local.acknowledge(queued.map((entry) => entry.entryId))
+
+  return Message.Synced({ counts, pending: yield* local.pending })
+})
+
+type Unsent = typeof Message.SignedOut.Type | typeof Message.WentOffline.Type | typeof Message.Failed.Type
+
+const unsent = (error: unknown): Effect.Effect<Unsent> => {
+  if (isUnauthenticated(error)) return Effect.succeed(Message.SignedOut())
+  if (isTransport(error)) return Effect.succeed(Message.WentOffline())
+
+  return failed(error)
+}
+
+const fromPhone = Effect.fnUntraced(function* (
+  error: unknown
+): Effect.fn.Return<Unsent | typeof Message.LoadedOffline.Type, never, LocalLog> {
+  if (!isTransport(error)) return yield* unsent(error)
+  const local = yield* LocalLog
+  const saved = yield* local.saved
+  if (Option.isNone(saved)) return yield* failed(error)
+
+  return Message.LoadedOffline({
+    data: { ...saved.value, counts: withPending(saved.value.counts, yield* local.pending) }
+  })
+})
+
 export const LoadAll = Command.define("LoadAll", {
-  messages: [Message.Loaded, Message.SignedOut, Message.Failed],
+  messages: [Message.Loaded, Message.LoadedOffline, Message.SignedOut, Message.Failed, Message.WentOffline],
   execute: Effect.gen(function* () {
     const api = yield* ApiClient
+    const local = yield* LocalLog
+    yield* syncNow.pipe(Effect.ignore)
     const [profile, catalogue, counts, boards] = yield* Effect.all(
       [api.GetProfile({ withTokens: true }), api.ListHabits({}), api.GetCounts({}), api.ListBoards({})],
       { concurrency: "unbounded" }
     )
+    const data = { profile, catalogue, counts, boards }
+    yield* local.save(data)
 
-    return Message.Loaded({ data: { profile, catalogue, counts, boards } })
-  }).pipe(
-    Effect.catch((error): Effect.Effect<typeof Message.SignedOut.Type | typeof Message.Failed.Type> =>
-      isUnauthenticated(error) ? Effect.succeed(Message.SignedOut()) : failed(error)
-    )
-  )
+    return Message.Loaded({ data: { ...data, counts: withPending(counts, yield* local.pending) } })
+  }).pipe(Effect.catch(fromPhone))
 })
 
 export const Authenticate = Command.define("Authenticate", {
@@ -64,20 +102,22 @@ export const LogOut = Command.define("LogOut", {
 
 export const Tap = Command.define("Tap", {
   args: { habitId: HabitId, forDay: Day, undo: Schema.Boolean },
-  messages: [Message.Tapped, Message.Stale, Message.Failed],
+  messages: [Message.Synced, Message.WentOffline, Message.SignedOut, Message.Failed],
   execute: ({ habitId, forDay, undo }) =>
     Effect.gen(function* () {
-      const api = yield* ApiClient
-      yield* undo ? api.UndoLast({ habitId, forDay }) : api.LogHabit({ habitId, forDay })
+      const local = yield* LocalLog
 
-      return Message.Tapped({ habitId })
-    }).pipe(
-      Effect.catchTags({
-        DayFull: () => Effect.succeed(Message.Stale()),
-        NothingToUndo: () => Effect.succeed(Message.Stale())
-      }),
-      Effect.catch(failed)
-    )
+      yield* local.append({
+        _tag: undo ? "UndoLast" : "Log",
+        entryId: yield* newId(EntryId),
+        habitId,
+        forDay,
+        occurredAt: yield* DateTime.now,
+        deviceId: yield* local.deviceId
+      })
+
+      return yield* syncNow
+    }).pipe(Effect.catch(unsent))
 })
 
 export const SaveHabit = Command.define("SaveHabit", {

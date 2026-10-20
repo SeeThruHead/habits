@@ -56,10 +56,13 @@ export class BrowserPush extends Context.Service<
     BrowserPush,
     BrowserPush.of({
       current: Effect.gen(function* () {
+        if (!("serviceWorker" in navigator))
+          return { state: "unsupported", subscription: Option.none() } satisfies Current
+        const worker = yield* registration
         if (!isSupported()) return { state: "unsupported", subscription: Option.none() } satisfies Current
         if (Notification.permission === "denied")
           return { state: "blocked", subscription: Option.none() } satisfies Current
-        const existing = yield* current
+        const existing = yield* Effect.tryPromise(() => worker.pushManager.getSubscription())
         const subscription = existing === null ? Option.none() : decodeSubscription(existing.toJSON())
 
         return { state: Option.isSome(subscription) ? "on" : "off", subscription } satisfies Current

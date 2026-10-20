@@ -123,11 +123,15 @@ const desk = (h: HtmlBuilder<Message>, model: Model, session: Ready): Html => {
   })
 }
 
-const notice = (h: HtmlBuilder<Message>, model: Model): ReadonlyArray<Html> =>
-  Option.match(model.notice, {
+const offlineNote = "You're offline. Taps are saved on this phone and sent when you're back online."
+
+const notice = (h: HtmlBuilder<Message>, model: Model): ReadonlyArray<Html> => [
+  ...(model.offline ? [Notice(h, { text: offlineNote, onDismiss: Message.DismissedOffline() })] : []),
+  ...Option.match(model.notice, {
     onNone: () => [],
     onSome: (text) => [Notice(h, { text, onDismiss: Message.DismissedNotice() })]
   })
+]
 
 const body = (h: HtmlBuilder<Message>, model: Model): Html => {
   const session = model.session

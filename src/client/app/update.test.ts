@@ -1,14 +1,17 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Fiber, Layer, Option } from "effect"
+import { DateTime, Effect, Fiber, Layer, Option } from "effect"
 import { OtlpExporter } from "effect/observability"
 import { TestClock } from "effect/testing"
 import { HabitName } from "../../domains/catalogue/Habit.ts"
 import { ApiTokenName } from "../../domains/identity/ApiToken.ts"
 import { defaultPreferences } from "../../domains/identity/Preferences.ts"
-import { BoardId, HabitId } from "../../kernel/Ids.ts"
+import { BoardId, DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
 import { ApiClient, AuthClient } from "../api/ApiClient.ts"
 import { AppVersion } from "../api/AppVersion.ts"
 import { BrowserPush } from "../api/BrowserPush.ts"
+import { LocalLog } from "../api/LocalLog.ts"
+import { BrowserCrypto } from "@effect/platform-browser"
+import { KeyValueStore } from "effect/persistence"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
 import * as Editor from "../pages/habits/editor/draft.ts"
@@ -35,6 +38,8 @@ const clients = Layer.mergeAll(
   AuthClient.layer("https://habits.test"),
   AppVersion.layer("https://habits.test"),
   BrowserPush.layer,
+  LocalLog.layer.pipe(Layer.provide([KeyValueStore.layerMemory, BrowserCrypto.layer])),
+  BrowserCrypto.layer,
   OtlpExporter.layerFlusher
 )
 
@@ -184,12 +189,25 @@ describe("today", () => {
     assert.strictEqual(valueOf(held.model, "No sugar"), 1)
   })
 
-  it("when the server says the phone was out of date, it reloads without a notice", () => {
-    const stale = update(loadedOn(phone), Message.Stale())
+  it("offline, taps stay on the phone with a note; a sync puts the server's counts plus what is still queued", () => {
+    const offline = update(loadedOn(phone), Message.WentOffline())
+    const queued = {
+      _tag: "Log" as const,
+      entryId: EntryId.make("01900000-0000-7000-8000-0000000e0001"),
+      habitId: stretch.id,
+      forDay: Sample.today,
+      occurredAt: DateTime.makeUnsafe("2026-10-18T15:00:00Z"),
+      deviceId: DeviceId.make("01900000-0000-7000-8000-00000000d001")
+    }
+    const synced = update(offline.model, Message.Synced({ counts: data.counts, pending: [queued] }))
+    const fromPhone = update(phone, Message.LoadedOffline({ data }))
 
-    assert.deepStrictEqual(names(stale), ["LoadAll"])
-    assert.isTrue(Option.isNone(stale.model.notice))
-    assert.deepStrictEqual(names(update(phone, Message.Stale())), [])
+    assert.isTrue(offline.model.offline)
+    assert.isFalse(synced.model.offline)
+    assert.strictEqual(valueOf(synced.model, "Stretch"), 1)
+    assert.isTrue(fromPhone.model.offline)
+    assert.isFalse(update(fromPhone.model, Message.DismissedOffline()).model.offline)
+    assert.isFalse(update(fromPhone.model, Message.Loaded({ data })).model.offline)
   })
 
   it("when the page is hidden, it sends the traces it is holding before the browser can drop them", () => {
@@ -439,7 +457,7 @@ describe("progress", () => {
 describe("layout", () => {
   it("tracks the window width and ignores page messages before loading", () => {
     assert.strictEqual(update(phone, Message.Resized({ width: 1200 })).model.width, 1200)
-    assert.strictEqual(update(phone, Message.Tapped({ habitId: stretch.id })).model, phone)
+    assert.strictEqual(update(phone, Message.Synced({ counts: data.counts, pending: [] })).model.session, phone.session)
     assert.strictEqual(update(phone, Message.GotToday({ message: Today.Message.PressedAddHabit() })).model, phone)
   })
 })

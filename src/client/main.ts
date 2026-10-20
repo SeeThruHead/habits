@@ -8,6 +8,8 @@ import * as Subscription from "foldkit/subscription"
 import { ApiClient, AuthClient } from "./api/ApiClient.ts"
 import { AppVersion } from "./api/AppVersion.ts"
 import { BrowserPush } from "./api/BrowserPush.ts"
+import { LocalLog } from "./api/LocalLog.ts"
+import { BrowserCrypto } from "@effect/platform-browser"
 import * as Telemetry from "./api/Telemetry.ts"
 import { view } from "./app/AppView.ts"
 import { Message } from "./app/messages.ts"
@@ -33,10 +35,12 @@ const subscriptions = Subscription.make<AppModel, Message>()((entry) => ({
     {
       modelToDependencies: () => ({}),
       dependenciesToStream: () =>
-        Stream.fromEventListener(document, "visibilitychange").pipe(
-          Stream.filter(() => document.visibilityState === "visible"),
-          Stream.map(() => Message.Resumed())
-        )
+        Stream.merge(
+          Stream.fromEventListener(document, "visibilitychange").pipe(
+            Stream.filter(() => document.visibilityState === "visible")
+          ),
+          Stream.fromEventListener(globalThis, "online")
+        ).pipe(Stream.map(() => Message.Resumed()))
     }
   ),
   hidden: entry(
@@ -67,6 +71,8 @@ Runtime.run(
       AuthClient.layer(origin),
       AppVersion.layer(origin),
       BrowserPush.layer,
+      LocalLog.browser,
+      BrowserCrypto.layer,
       Telemetry.layer(origin)
     )
   })

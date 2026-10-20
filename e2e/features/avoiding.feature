@@ -17,13 +17,13 @@ Feature: Avoiding a habit
   Scenario: Holding records a slip
     When I hold "Candy"
     Then "Candy" shows "Slipped"
-    And the "Tap" trace reaches the database through "LogHabit"
+    And the "Tap" trace reaches the database through "SyncEntries"
 
   Scenario: Holding again takes the slip back
     When I hold "Candy"
     And I hold "Candy"
     Then "Candy" shows "Clean"
-    And the "Tap" trace reaches the database through "UndoLast"
+    And the "Tap" trace reaches the database through "SyncEntries"
 
   Scenario: An avoided habit counts its clean days from the day it was added
     Then "Candy" shows "1 day clean"

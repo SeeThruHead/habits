@@ -54,7 +54,8 @@ export const Model = Schema.Struct({
   width: Schema.Finite,
   origin: Schema.String,
   session: Session,
-  notice: Schema.Option(Schema.String)
+  notice: Schema.Option(Schema.String),
+  offline: Schema.Boolean
 })
 export type Model = typeof Model.Type
 
@@ -64,7 +65,8 @@ export const initial = (width: number, origin: string): Model => ({
   width,
   origin,
   session: { _tag: "Loading" },
-  notice: Option.none()
+  notice: Option.none(),
+  offline: false
 })
 
 export const ready = (data: Data, wide: boolean): Ready => ({

@@ -13,6 +13,7 @@ import * as Progress from "../pages/progress/update.ts"
 import * as Settings from "../pages/settings/update.ts"
 import * as Today from "../pages/today/update.ts"
 import { Data, Page } from "./model.ts"
+import { Counts, PendingEntry } from "../../features/log/contract.ts"
 
 export const Message = defineMessageUnion({
   Resized: { width: Schema.Finite },
@@ -20,7 +21,6 @@ export const Message = defineMessageUnion({
   SignedOut: {},
   Authenticated: {},
   Failed: { error: Schema.String },
-  Stale: {},
   Hidden: {},
   Resumed: {},
   VersionChecked: {},
@@ -33,7 +33,10 @@ export const Message = defineMessageUnion({
   GotHabits: { message: Habits.Message },
   GotSettings: { message: Settings.Message },
   GotDashboard: { message: Dashboard.Message },
-  Tapped: { habitId: HabitId },
+  Synced: { counts: Counts, pending: Schema.Array(PendingEntry) },
+  WentOffline: {},
+  LoadedOffline: { data: Data },
+  DismissedOffline: {},
   HabitSaved: { habit: Habit },
   HabitArchived: { habitId: HabitId },
   CategoryCreated: { category: Category },

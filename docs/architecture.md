@@ -19,15 +19,15 @@ A self-hosted habit tracker for one or two people. One Bun process serves three 
 
 ## How a tap travels
 
-Tapping "Peloton" on the phone:
+Tapping "Peloton" on the phone (see Offline for what happens with no connection):
 
 1. The Today page turns the press into a message; the app shell updates the count on screen at once and starts the `Tap` command.
-2. `Tap` calls the `LogHabit` RPC. Its trace starts in the browser.
+2. `Tap` queues the tap on the phone and sends the queue with the `SyncEntries` RPC. Its trace starts in the browser.
 3. On the server, the RPC middleware turns the session cookie into an `Actor` (who is calling).
-4. `Handler.make` opens a transaction and runs the `logHabit` handler: load the habit (catalogue), work out today in the user's time zone with the 2 a.m. cutoff (identity), record the tap if the day isn't full (tracking), move the habit's tracked-since back if the tap is for an earlier day (catalogue).
+4. `Handler.make` opens a transaction and `SyncEntries` applies each queued tap the way the `LogHabit` action does: load the habit (catalogue), work out today in the user's time zone with the 2 a.m. cutoff (identity), record the tap if the day isn't full (tracking), move the habit's tracked-since back if the tap is for an earlier day (catalogue).
 5. The transaction commits. If the handler wrote outbox rows, the outbox worker is woken.
 
-The same handler answers the MCP tool `LogHabit`, so an agent and the phone can never behave differently.
+The MCP tool `LogHabit` runs the same code for one tap, so an agent and the phone can never behave differently.
 
 ## The layers of the code
 
@@ -105,6 +105,16 @@ One PWA in FoldKit (the Elm architecture on Effect), styled with StyleX. Command
 
 An iPhone Home Screen app resumes instead of reloading, so on every resume the app checks whether the server has a newer build and reloads if so, and reloads its data.
 
+## Offline
+
+Tracking is event-sourced: every tap is a `done` entry and every undo a `retracted` entry pointing at a tap, each with an id the phone makes, and nothing is ever updated. That is what lets a phone log with no connection and merge later.
+
+1. A tap writes an entry to the phone's queue in `localStorage` (`client/api/LocalLog.ts`) and the count on screen changes at once. `localStorage` is used rather than IndexedDB because its writes finish before the next line runs, so a tap can't be lost to an immediate reload.
+2. The `Tap` command then sends the whole queue with `SyncEntries`. The server applies each entry once (an id it already has is ignored), reports any it refuses (a full day, nothing to undo), and returns the counts. The phone drops the sent entries and shows the server's counts plus anything still queued (`app/pending.ts`).
+3. If the server can't be reached the entries stay queued and a note says the phone is offline. Coming back online, reopening the app and every load send the queue first.
+4. Every successful load saves the loaded data on the phone. With no connection the app opens from that copy, with the queue applied, and says it is offline.
+5. The service worker (`public/sw.js`) keeps a copy of the app itself: the page is fetched from the network first and from the copy only when offline, and the content-hashed files under `/assets/` are served from the copy, with old ones pruned. RPC, MCP and trace uploads never go through the cache.
+
 ## Observability
 
 Traces are the record of what happened; there are no per-request logs.
@@ -130,6 +140,5 @@ Tests are `@effect/vitest` against a real in-memory SQLite with `TestClock` and 
 
 ## Not built
 
-- Offline logging (IndexedDB and a sync RPC). Taps need a connection today.
 - Habit rules that change over time with an effective-from day. A habit has its current settings and an audit trail.
 - Apple Health import.
