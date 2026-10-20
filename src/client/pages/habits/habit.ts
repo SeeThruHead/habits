@@ -1,11 +1,4 @@
-import type { Habit, Slot } from "../../../domains/catalogue/Habit.ts"
-
-export const slotLabels: { readonly [slot in Slot]: string } = {
-  morning: "Morning",
-  afternoon: "Afternoon",
-  evening: "Evening",
-  anytime: "Any time"
-}
+import type { Habit } from "../../../domains/catalogue/Habit.ts"
 
 const often = (habit: Habit): string => (habit.perWeek === 7 ? "Every day" : `${habit.perWeek}× a week`)
 

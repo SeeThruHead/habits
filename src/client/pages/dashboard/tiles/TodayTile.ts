@@ -1,3 +1,4 @@
+import { slotLabels } from "../../../lib/wording.ts"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { Caption } from "../../../components/data/Stat.ts"
 import { ProgressRing } from "../../../components/data/ProgressRing.ts"
@@ -7,7 +8,7 @@ import { CheckItem } from "../../../components/habits/CheckItem.ts"
 import { Stack } from "../../../components/layout/Stack.ts"
 import { hueVar } from "../../../theme/themes.ts"
 import { Slot } from "../../../../domains/catalogue/Habit.ts"
-import { slotLabels, slotProgress } from "../data.ts"
+import { slotProgress } from "../data.ts"
 import type { View } from "../data.ts"
 import type { HabitId } from "../../../../kernel/Ids.ts"
 

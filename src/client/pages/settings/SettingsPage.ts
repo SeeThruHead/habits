@@ -17,8 +17,9 @@ import { PaletteGrid, PaletteOption } from "../../components/settings/PalettePic
 import { SecretBox } from "../../components/settings/SecretBox.ts"
 import { SettingControls, SettingRow, SettingText, SettingValue } from "../../components/settings/SettingRow.ts"
 import type { ApiTokenSummary } from "../../../domains/identity/ApiToken.ts"
-import type { Preferences, Reminder, ReminderSlot } from "../../../domains/identity/Preferences.ts"
+import type { Preferences, Reminder } from "../../../domains/identity/Preferences.ts"
 import type { PushState } from "../../api/BrowserPush.ts"
+import { slotLabels } from "../../lib/wording.ts"
 import { looks, palettes } from "../../theme/themes.ts"
 import { Message } from "./update.ts"
 import type { Model } from "./update.ts"
@@ -37,12 +38,6 @@ export const clockTime = (minutes: number): string => {
   const suffix = hour >= 12 ? "PM" : "AM"
 
   return `${hour % 12 === 0 ? 12 : hour % 12}:${String(minutes % 60).padStart(2, "0")} ${suffix}`
-}
-
-const reminderLabels: { readonly [slot in ReminderSlot]: string } = {
-  morning: "Morning",
-  afternoon: "Afternoon",
-  evening: "Evening"
 }
 
 const group = (h: HtmlBuilder<Message>, props: Props, title: string, rows: ReadonlyArray<Html>): Html =>
@@ -194,7 +189,7 @@ const reminderRow = (h: HtmlBuilder<Message>, reminder: Reminder, first: boolean
   SettingRow(h, {
     first,
     children: [
-      SettingText(h, { label: reminderLabels[reminder.slot], hint: reminder.on ? clockTime(reminder.minute) : "Off" }),
+      SettingText(h, { label: slotLabels[reminder.slot], hint: reminder.on ? clockTime(reminder.minute) : "Off" }),
       SettingControls(h, {
         children: [
           ...(reminder.on
@@ -208,7 +203,7 @@ const reminderRow = (h: HtmlBuilder<Message>, reminder: Reminder, first: boolean
               ]
             : []),
           Toggle(h, {
-            label: `${reminderLabels[reminder.slot]} reminder`,
+            label: `${slotLabels[reminder.slot]} reminder`,
             on: reminder.on,
             onToggle: Message.ToggledReminder({ slot: reminder.slot })
           })

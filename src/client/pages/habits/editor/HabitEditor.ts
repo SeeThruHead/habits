@@ -13,7 +13,7 @@ import { Slot } from "../../../../domains/catalogue/Habit.ts"
 import type { Category } from "../../../../domains/catalogue/Category.ts"
 import { hueVar, hues } from "../../../theme/themes.ts"
 import type { Look } from "../../../theme/themes.ts"
-import { slotLabels } from "../habit.ts"
+import { slotLabels } from "../../../lib/wording.ts"
 import { Message } from "./draft.ts"
 import type { Draft } from "./draft.ts"
 

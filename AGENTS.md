@@ -4,7 +4,7 @@ Read `docs/architecture.md` before changing anything. It is the design, and `bun
 
 - Effect v4. Before writing Effect code read `~/code/reference/effect/LLMS.md` and check the API against the source in `~/code/reference/effect/packages`. Never from memory.
 - Run things only through package.json scripts (`bun run typecheck`, `lint`, `format`, `test`, `test:e2e`, `check`) or the moon tasks that wrap them. Tests are split so caching is fine grained: `test:pure` (kernel, pure domain modules, `client/lib`), `test:logic` (page and app updates, lint rules, tools), `test:server`, `test:components`, `test:e2e`; `moon run habits:<task>` reruns only what the change touched. The moon `pure` file group must match `lint/layout.ts`, checked by `lint/moonInputs.test.ts`.
-- A new user action is: a contract entry in `features/<f>/contract.ts`, a handler in `features/<f>/handlers.ts`, registration in `app/Api.ts`, `app/Tools.ts` and `app/Handlers.ts`, and a test. Nothing else.
+- A new user action is: a contract entry in `features/<f>/contract.ts`, a handler in `features/<f>/handlers.ts`, registration in `app/Api.ts`, `app/Tools.ts` and `app/Handlers.ts`, and a test. Nothing else. `app/Actions.test.ts` fails if an action is missing from RPC, or from MCP without being listed as browser-only.
 - A new table belongs to exactly one domain, is prefixed with its name, and is created by an additive migration in that domain's `migrations.ts`.
 - Work is tracked with `tk` in `.tickets/` under the epic `hab-my7h`.
 

@@ -1,9 +1,10 @@
+import { slotLabels } from "../../../lib/wording.ts"
 import type { Html, HtmlBuilder } from "foldkit/html"
 import { HeatmapLane } from "../../../components/data/Heatmap.ts"
 import { Dot, Item, ItemBlock, Label, List, Value } from "../../../components/data/Item.ts"
 import { TileHeader } from "../../../components/dashboard/Tile.ts"
 import { hueVar } from "../../../theme/themes.ts"
-import { days, laneOf, percentText, scoreOf, slotLabels, slotProgress, slotValues } from "../data.ts"
+import { days, laneOf, percentText, scoreOf, slotProgress, slotValues } from "../data.ts"
 import type { Slot } from "../../../../domains/catalogue/Habit.ts"
 import type { View } from "../data.ts"
 

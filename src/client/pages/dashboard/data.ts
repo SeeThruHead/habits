@@ -39,13 +39,6 @@ export type Data = {
 
 export type View = { readonly look: Look; readonly weeks: Weeks; readonly data: Data }
 
-export const slotLabels: { readonly [slot in Slot]: string } = {
-  morning: "Morning",
-  afternoon: "Afternoon",
-  evening: "Evening",
-  anytime: "Any time"
-}
-
 export const days = (view: View) => visibleDays(view.weeks, view.data.elapsedInWeek)
 
 export const settledFor = 14

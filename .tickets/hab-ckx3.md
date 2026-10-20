@@ -1,6 +1,6 @@
 ---
 id: hab-ckx3
-status: open
+status: closed
 deps: [hab-3osm]
 links: []
 created: 2026-10-19T13:12:04Z

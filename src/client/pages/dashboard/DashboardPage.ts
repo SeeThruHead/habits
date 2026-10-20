@@ -7,22 +7,12 @@ import { PageHeader } from "../../components/layout/PageHeader.ts"
 import { Stack } from "../../components/layout/Stack.ts"
 import { weekOptions } from "../../lib/range.ts"
 import { TileRef } from "../../../domains/dashboards/Board.ts"
-import type { Board, Tile as TileSpec, TileKind } from "../../../domains/dashboards/Board.ts"
+import type { Board, Tile as TileSpec } from "../../../domains/dashboards/Board.ts"
 import { Message } from "./update.ts"
 import type { Model } from "./update.ts"
 import type { Look } from "../../theme/themes.ts"
-import { Slot } from "../../../domains/catalogue/Habit.ts"
-import { slotLabels } from "./data.ts"
 import type { Data, View } from "./data.ts"
-import { AttentionTile } from "./tiles/AttentionTile.ts"
-import { LanesTile } from "./tiles/LanesTile.ts"
-import { ScoreTile } from "./tiles/ScoreTile.ts"
-import { SlipsTile } from "./tiles/SlipsTile.ts"
-import { SlotTile } from "./tiles/SlotTile.ts"
-import { StepsTile } from "./tiles/StepsTile.ts"
-import { StreaksTile } from "./tiles/StreaksTile.ts"
-import { TargetsTile } from "./tiles/TargetsTile.ts"
-import { TodayTile } from "./tiles/TodayTile.ts"
+import { choices, tiles } from "./tiles/registry.ts"
 
 export type Props = {
   readonly ui: Model
@@ -31,20 +21,8 @@ export type Props = {
   readonly data: Data
 }
 
-const slotOf = (ref: string): Slot => Slot.literals.find((slot) => slot === ref) ?? "morning"
-
-const tileBody = (h: HtmlBuilder<Message>, view: View, tile: TileSpec): ReadonlyArray<Html> => {
-  if (tile.kind === "score") return ScoreTile(h, view)
-  if (tile.kind === "today") return TodayTile(h, view, (id, done) => Message.ToggledToday({ id, done }))
-  if (tile.kind === "lanes") return LanesTile(h, view)
-  if (tile.kind === "streaks") return StreaksTile(h, view)
-  if (tile.kind === "attention") return AttentionTile(h, view)
-  if (tile.kind === "targets") return TargetsTile(h, view)
-  if (tile.kind === "steps") return StepsTile(h, view)
-  if (tile.kind === "slips") return SlipsTile(h, view)
-
-  return SlotTile(h, view, slotOf(tile.ref))
-}
+const tileBody = (h: HtmlBuilder<Message>, view: View, tile: TileSpec): ReadonlyArray<Html> =>
+  tiles[tile.kind].render(h, view, tile.ref)
 
 const tile = (h: HtmlBuilder<Message>, props: Props, view: View, spec: TileSpec): Html =>
   Tile(h, {
@@ -66,22 +44,6 @@ const tile = (h: HtmlBuilder<Message>, props: Props, view: View, spec: TileSpec)
       ...tileBody(h, view, spec)
     ]
   })
-
-const choices: ReadonlyArray<{ readonly kind: TileKind; readonly ref: string; readonly label: string }> = [
-  { kind: "score", ref: "", label: "Score and trend" },
-  { kind: "today", ref: "", label: "Today" },
-  { kind: "lanes", ref: "", label: "Category heatmap" },
-  { kind: "streaks", ref: "", label: "Streaks" },
-  { kind: "attention", ref: "", label: "Needs attention" },
-  { kind: "targets", ref: "", label: "Weekly targets" },
-  { kind: "steps", ref: "", label: "Steps" },
-  { kind: "slips", ref: "", label: "Avoiding" },
-  ...(["morning", "afternoon", "evening"] as const).map((slot) => ({
-    kind: "slot" as const,
-    ref: slot,
-    label: `${slotLabels[slot]} habits`
-  }))
-]
 
 const adder = (h: HtmlBuilder<Message>, props: Props): ReadonlyArray<Html> => {
   if (!props.ui.editing) return []
