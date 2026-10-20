@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Context, Effect, Layer, Ref, Schema } from "effect"
+import { Context, Effect, Fiber, Layer, Ref, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { SqlClient } from "effect/sql"
 import { atNow, breakTable, Infrastructure } from "../../test/support.ts"
@@ -129,5 +129,33 @@ describe("Outbox", () => {
 
       assert.deepStrictEqual(yield* delivered, ["after the failure"])
     }).pipe(Effect.scoped, Effect.provide(withFailures(0)))
+  )
+
+  it.effect(
+    "sleeps until it is woken or the next retry is due, and with nothing pending only a wake ends the wait",
+    () =>
+      Effect.gen(function* () {
+        yield* atNow
+        const outbox = yield* Outbox
+
+        const idle = yield* Effect.forkChild(outbox.waitForWork)
+        yield* TestClock.adjust("1 hour")
+        const stillIdle = idle.pollUnsafe()
+        yield* outbox.wake
+        yield* Fiber.join(idle)
+
+        yield* outbox.enqueue(Greeting, { to: "Shane" })
+        yield* outbox.deliverDue
+        const retrying = yield* Effect.forkChild(outbox.waitForWork)
+        yield* TestClock.adjust("29 seconds")
+        const early = retrying.pollUnsafe()
+        yield* TestClock.adjust("1 second")
+        yield* Fiber.join(retrying)
+
+        assert.isUndefined(stillIdle)
+        assert.isUndefined(early)
+        assert.strictEqual(yield* outbox.deliverDue, 1)
+        assert.deepStrictEqual(yield* delivered, ["Shane"])
+      }).pipe(Effect.provide(withFailures(1)))
   )
 })

@@ -1,4 +1,4 @@
-import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { OutboxId } from "../kernel/Ids.ts"
 
@@ -27,6 +27,7 @@ export class OutboxRepo extends Context.Service<
       readonly now: DateTime.Utc
     }): Effect.Effect<void, OutboxRepoError>
     due(now: DateTime.Utc, limit: number): Effect.Effect<ReadonlyArray<OutboxRow>, OutboxRepoError>
+    readonly nextAttemptAt: Effect.Effect<Option.Option<DateTime.Utc>, OutboxRepoError>
     markDelivered(id: OutboxId, now: DateTime.Utc): Effect.Effect<void, OutboxRepoError>
     markFailed(failure: {
       readonly id: OutboxId
@@ -51,6 +52,19 @@ export class OutboxRepo extends Context.Service<
           LIMIT ${limit}
         `
       })
+
+      const earliest = SqlSchema.findOneOption({
+        Request: Schema.Void,
+        Result: Schema.Struct({ next: Schema.DateTimeUtcFromString }),
+        execute: () => sql`
+          SELECT MIN(next_attempt_at) AS next
+          FROM framework_outbox
+          WHERE delivered_at IS NULL AND next_attempt_at IS NOT NULL
+          HAVING next IS NOT NULL
+        `
+      })
+
+      const nextAttemptAt = earliest(undefined).pipe(Effect.map(Option.map((row) => row.next)), repoError)
 
       const insert = Effect.fn("OutboxRepo.insert")(function* (row: {
         readonly id: OutboxId
@@ -92,7 +106,7 @@ export class OutboxRepo extends Context.Service<
         `
       }, repoError)
 
-      return OutboxRepo.of({ insert, due, markDelivered, markFailed })
+      return OutboxRepo.of({ insert, due, nextAttemptAt, markDelivered, markFailed })
     })
   )
 }

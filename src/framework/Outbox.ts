@@ -1,4 +1,4 @@
-import { Context, DateTime, Duration, Effect, Exit, Layer, Queue, Schema } from "effect"
+import { Context, DateTime, Duration, Effect, Exit, Layer, Option, Queue, Schema } from "effect"
 import type { Crypto } from "effect"
 import { OutboxId } from "../kernel/Ids.ts"
 import { newId } from "../kernel/NewId.ts"
@@ -44,8 +44,6 @@ export const deliverer = <Name extends string, A, I>(
 
 const maxAttempts = 8
 const batchSize = 50
-const idleWait = Duration.seconds(30)
-
 const backoff = (attempts: number): Duration.Duration => Duration.seconds(30 * 2 ** attempts)
 
 const nextAttempt = (row: OutboxRow, now: DateTime.Utc): DateTime.Utc | null =>
@@ -83,7 +81,14 @@ export class Outbox extends Context.Service<
 
         const wake = Queue.offer(signal, undefined).pipe(Effect.asVoid)
 
-        const waitForWork = Queue.take(signal).pipe(Effect.timeoutOption(idleWait), Effect.asVoid)
+        const waitForWork = Effect.gen(function* () {
+          const next = yield* repo.nextAttemptAt.pipe(Effect.orDie, Effect.withTracerEnabled(false))
+          if (Option.isNone(next)) return yield* Queue.take(signal)
+          const now = yield* DateTime.now
+          const wait = Duration.max(Duration.zero, DateTime.distance(now, next.value))
+
+          yield* Queue.take(signal).pipe(Effect.timeoutOption(wait))
+        })
 
         const attempt = Effect.fn("Outbox.attempt")(function* (row: OutboxRow) {
           const target = byTopic.get(row.topic)

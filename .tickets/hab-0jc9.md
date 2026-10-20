@@ -1,6 +1,6 @@
 ---
 id: hab-0jc9
-status: open
+status: in_progress
 deps: [hab-vqk5, hab-xkin]
 links: []
 created: 2026-10-18T18:49:26Z
