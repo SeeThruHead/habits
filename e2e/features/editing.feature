@@ -10,7 +10,8 @@ Feature: Editing a habit
     And I save the habit
     And I reload and open "Vitamins"
     Then its weight reads "Counts 2×"
-    And the "SaveHabit" trace reaches the database through "UpdateHabit"
+    And the "SaveHabit" trace commits on the phone through "Catalogue.updateHabit"
+    And the server stores the phone's "v1.HabitUpdated"
 
   Scenario: Saving one setting keeps a change made elsewhere in the meantime
     When I open "Vitamins"

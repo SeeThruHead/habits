@@ -18,3 +18,13 @@ export const isServerOnlyDomainFile = (path: string): boolean => {
 }
 
 export const isPureDomainModule = (path: string): boolean => domainFile.test(path) && !isServerOnlyDomainFile(path)
+
+const sharedDomains = new Set(["catalogue", "tracking", "dashboards"])
+
+export const isSharedService = (path: string): boolean => {
+  const match = domainFile.exec(path)
+  if (match === null) return false
+  if (!sharedDomains.has(match[1] ?? "")) return false
+
+  return match[2] !== "migrations"
+}

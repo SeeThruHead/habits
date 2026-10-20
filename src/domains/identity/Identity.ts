@@ -1,3 +1,4 @@
+import { Today } from "../../kernel/Today.ts"
 import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import type { Crypto } from "effect"
 import { ActorResolver } from "../../framework/Authentication.ts"
@@ -241,6 +242,11 @@ export class Identity extends Context.Service<
   )
 
   static readonly layer = this.layerNoDeps.pipe(Layer.provide([IdentityRepo.layer, Passwords.bun]))
+
+  static readonly today: Layer.Layer<Today, never, Identity> = Layer.effect(
+    Today,
+    Effect.map(Identity, (identity) => Today.of({ of: identity.today }))
+  )
 
   static readonly actorResolverNoDeps: Layer.Layer<ActorResolver, never, IdentityRepo | Crypto.Crypto> = Layer.effect(
     ActorResolver,

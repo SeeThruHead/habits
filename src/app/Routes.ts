@@ -55,13 +55,15 @@ export const Live = ServerStores.layer(schema).pipe(
   Layer.provide(EventLogRepo.layer)
 )
 
+const Days = Identity.today.pipe(Layer.provideMerge(Identity.layerNoDeps))
+
 const Domains = Layer.mergeAll(
   ReminderSignal.layer,
   Catalogue.layer,
   Tracking.layer,
   Dashboards.layer,
   Notifications.layer,
-  Identity.layerNoDeps,
+  Days,
   Identity.actorResolverNoDeps
 ).pipe(Layer.provide(IdentityRepo.layer), Layer.provideMerge(Live))
 

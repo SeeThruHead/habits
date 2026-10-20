@@ -1,9 +1,10 @@
 import { makeAdapter } from "@livestore/adapter-node"
 import { createStore, provideOtel } from "@livestore/livestore"
-import type { LiveStoreSchema, Store } from "@livestore/livestore"
-import { Effect, Layer, Scope, SynchronizedRef } from "effect"
+import type { LiveStoreSchema } from "@livestore/livestore"
+import { Effect, Layer, Scope } from "effect"
 import type { UserId } from "../kernel/Ids.ts"
 import { EventLog } from "./EventLog.ts"
+import * as StoreCache from "./StoreCache.ts"
 import { backend } from "./SyncBackend.ts"
 import { Stores } from "./Stores.ts"
 
@@ -15,7 +16,6 @@ export const layer = (schema: LiveStoreSchema): Layer.Layer<Stores, never, Event
     Effect.gen(function* () {
       const log = yield* EventLog
       const scope = yield* Effect.scope
-      const open = yield* SynchronizedRef.make<ReadonlyMap<string, Store>>(new Map())
 
       const sync = backend(
         Effect.succeed({
@@ -36,13 +36,7 @@ export const layer = (schema: LiveStoreSchema): Layer.Layer<Stores, never, Event
           })
         }).pipe(provideOtel({}), Effect.orDie, Scope.provide(scope))
 
-      const forUser = (userId: UserId) =>
-        SynchronizedRef.modifyEffect(open, (stores) => {
-          const found = stores.get(userId)
-          if (found !== undefined) return Effect.succeed([found, stores] as const)
-
-          return Effect.map(make(userId), (store) => [store, new Map([...stores, [userId, store]])] as const)
-        })
+      const forUser = yield* StoreCache.make(make)
 
       return Stores.of({ forUser })
     })

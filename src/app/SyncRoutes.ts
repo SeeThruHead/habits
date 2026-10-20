@@ -22,6 +22,7 @@ const Handlers = Sync.toLayer(
       Pull: ({ storeId, after, live }) =>
         Stream.unwrap(Effect.map(owned(storeId), (store) => log.pull(store, after, live))),
       Push: Effect.fn("Sync.Push")(function* ({ storeId, batch }) {
+        yield* Effect.annotateCurrentSpan("events", batch.map((event) => event.name).join(","))
         const head = yield* log.append(yield* owned(storeId), batch)
 
         return { head }

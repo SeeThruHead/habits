@@ -23,7 +23,8 @@ export const read = <S extends Schema.Top>(
     catch: (cause) => new LiveError({ cause })
   }).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(schema)),
-    Effect.mapError((cause) => (cause instanceof LiveError ? cause : new LiveError({ cause })))
+    Effect.mapError((cause) => (cause instanceof LiveError ? cause : new LiveError({ cause }))),
+    Effect.withSpan("LiveStore.query")
   )
 
 export type Event = LiveStoreEvent.Input.ForSchema<LiveStoreSchema.Any>
@@ -38,7 +39,7 @@ const commitNow = (store: Store, events: ReadonlyArray<Event>): Effect.Effect<vo
   Effect.try({
     try: () => store.commit(...events),
     catch: (cause) => new LiveError({ cause })
-  })
+  }).pipe(Effect.withSpan("LiveStore.commit"))
 
 export const commit = (store: Store, ...events: ReadonlyArray<Event>): Effect.Effect<void, LiveError> =>
   Effect.flatMap(

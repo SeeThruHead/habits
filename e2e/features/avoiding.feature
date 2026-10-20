@@ -17,7 +17,8 @@ Feature: Avoiding a habit
   Scenario: Holding records a slip
     When I hold "Candy"
     Then "Candy" shows "Slipped"
-    And the "Tap" trace reaches the database through "SyncEntries"
+    And the "Tap" trace commits on the phone through "Tracking.recordDone"
+    And the server stores the phone's "v1.EntryRecorded"
 
   Scenario: Starting a scroll on an avoided habit does not record a slip
     When I start a scroll on "Candy" and keep my finger down
@@ -29,7 +30,8 @@ Feature: Avoiding a habit
     When I hold "Candy"
     And I hold "Candy"
     Then "Candy" shows "Clean"
-    And the "Tap" trace reaches the database through "SyncEntries"
+    And the "Tap" trace commits on the phone through "Tracking.undoLast"
+    And the server stores the phone's "v1.EntryRecorded"
 
   Scenario: An avoided habit counts its clean days from the day it was added
     Then "Candy" shows "1 day clean"
@@ -37,7 +39,8 @@ Feature: Avoiding a habit
   Scenario: Saying when tracking started counts the clean days since then
     When I say "Candy" has been tracked since 8 days ago
     Then "Candy" shows "9 days clean"
-    And the "SaveHabit" trace reaches the database through "UpdateHabit"
+    And the "SaveHabit" trace commits on the phone through "Catalogue.updateHabit"
+    And the server stores the phone's "v1.HabitUpdated"
 
   Scenario: A slip today ends the clean days
     When I say "Candy" has been tracked since 8 days ago

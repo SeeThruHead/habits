@@ -43,6 +43,10 @@
     {
       "files": ["e2e/support/fixtures.ts"],
       "rules": { "no-empty-pattern": "off" }
+    },
+    {
+      "files": ["src/client/api/LocalStore.browser.ts"],
+      "rules": { "import/default": "off" }
     }
   ]
 }

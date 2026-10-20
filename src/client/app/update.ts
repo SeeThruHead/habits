@@ -11,9 +11,12 @@ import type { ApiClient, AuthClient } from "../api/ApiClient.ts"
 import type { AppVersion } from "../api/AppVersion.ts"
 import type { BrowserPush } from "../api/BrowserPush.ts"
 import type { LocalLog } from "../api/LocalLog.ts"
+import type { LocalStore } from "../api/LocalStore.ts"
+import type { Catalogue } from "../../domains/catalogue/Catalogue.ts"
+import type { Dashboards } from "../../domains/dashboards/Dashboards.ts"
+import type { Tracking } from "../../domains/tracking/Tracking.ts"
+import type { Today as Days } from "../../kernel/Today.ts"
 import type { Crypto } from "effect"
-import { withPending } from "./pending.ts"
-import type { Counts, PendingEntry } from "../../features/log/contract.ts"
 import { adjust, countOn } from "../../domains/tracking/DayCount.ts"
 import * as Log from "../../domains/tracking/Log.ts"
 import * as Auth from "../pages/auth/update.ts"
@@ -27,18 +30,25 @@ import { Message } from "./messages.ts"
 import { isWide, ready } from "./model.ts"
 import type { Data, Model, Ready } from "./model.ts"
 
-export type Return = Update.Return<
-  Model,
-  Message,
-  ApiClient | AuthClient | AppVersion | BrowserPush | LocalLog | Crypto.Crypto | OtlpExporter.Flusher
->
+export type Phone =
+  | ApiClient
+  | AuthClient
+  | AppVersion
+  | BrowserPush
+  | LocalLog
+  | LocalStore
+  | Catalogue
+  | Tracking
+  | Dashboards
+  | Days
+  | Crypto.Crypto
+  | OtlpExporter.Flusher
+
+export type Return = Update.Return<Model, Message, Phone>
 
 type Step = {
   readonly session: Ready
-  readonly commands?: Update.Commands<
-    Message,
-    ApiClient | AuthClient | AppVersion | BrowserPush | LocalLog | Crypto.Crypto | OtlpExporter.Flusher
-  >
+  readonly commands?: Update.Commands<Message, Phone>
 }
 
 const signedOut = (model: Model): Return => ({
@@ -78,13 +88,8 @@ const tapped = (session: Ready, habitId: HabitId, press: Log.Press): Step => {
   }
 }
 
-const synced = (model: Model, counts: Counts, pending: ReadonlyArray<PendingEntry>): Return => {
-  const next = onReady(model, (session) => ({
-    session: withData(session, (data) => ({ ...data, counts: withPending(counts, pending) }))
-  }))
-
-  return { ...next, model: { ...next.model, offline: false } }
-}
+const stored = (model: Model, fresh: Pick<Data, "catalogue" | "counts" | "boards">): Return =>
+  onReady(model, (session) => ({ session: withData(session, (data) => ({ ...data, ...fresh })) }))
 
 const loaded = (model: Model, data: Data): Return => ({
   model: {
@@ -262,8 +267,8 @@ export const update = (model: Model, message: Message): Return =>
     GotHabits: ({ message: child }) => onReady(model, (session) => habits(session, child)),
     GotSettings: ({ message: child }) => onReady(model, (session) => settings(session, child)),
     GotDashboard: ({ message: child }) => onReady(model, (session) => dashboard(session, child)),
-    Synced: ({ counts, pending }) => synced(model, counts, pending),
-    WentOffline: () => ({ model: { ...model, offline: true } }),
+    StoreChanged: ({ catalogue, counts, boards }) => stored(model, { catalogue, counts, boards }),
+    ConnectionChanged: ({ online }) => ({ model: { ...model, offline: !online } }),
     LoadedOffline: ({ data }) => {
       const next = loaded(model, data)
 

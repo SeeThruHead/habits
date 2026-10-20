@@ -1,7 +1,7 @@
 import { IsOfflineError, ServerAheadError, SyncBackend } from "@livestore/common"
 import { EventSequenceNumber } from "@livestore/common/schema"
 import type { LiveStoreEvent } from "@livestore/common/schema"
-import { Effect, Option, Stream, SubscriptionRef } from "effect"
+import { Effect, Option, Ref, Schedule, Stream, SubscriptionRef } from "effect"
 import type { Scope } from "effect"
 import type { HttpClient } from "effect/http"
 import type { SyncRejected } from "./SyncProtocol.ts"
@@ -36,8 +36,10 @@ const refused =
     )
   }
 
-const pulled = (error: IsOfflineError | SyncRejected): Stream.Stream<never, IsOfflineError> =>
+const failedPull = (error: IsOfflineError | SyncRejected): Stream.Stream<never, IsOfflineError> =>
   error._tag === "IsOfflineError" ? Stream.fail(error) : Stream.die(error)
+
+const retryEvery = Schedule.spaced("2 seconds")
 
 export const backend = (
   connect: Effect.Effect<Transport, never, Scope.Scope | HttpClient.HttpClient>
@@ -45,25 +47,38 @@ export const backend = (
   Effect.fnUntraced(function* ({ storeId }) {
     const transport = yield* connect
     const connected = yield* SubscriptionRef.make(false)
-    const reachable = (up: boolean) => SubscriptionRef.set(connected, up)
+    const pulling = yield* Ref.make(false)
+    const sending = yield* Ref.make(true)
+    const settle = Effect.flatMap(Effect.all([Ref.get(pulling), Ref.get(sending)]), ([pull, send]) =>
+      SubscriptionRef.set(connected, pull && send)
+    )
+    const pulled = (up: boolean) => Effect.andThen(Ref.set(pulling, up), settle)
+    const sent = (up: boolean) => Effect.andThen(Ref.set(sending, up), settle)
+
+    const send = (batch: ReadonlyArray<Event>) =>
+      transport.send(storeId, batch).pipe(
+        Effect.tapError((error) => (error._tag === "IsOfflineError" ? sent(false) : Effect.void)),
+        Effect.retry({ while: (error) => error._tag === "IsOfflineError", schedule: retryEvery }),
+        Effect.tap(() => sent(true))
+      )
 
     return SyncBackend.of({
       isConnected: connected,
-      connect: reachable(true),
+      connect: Effect.void,
       ping: Effect.void,
       pull: (cursor, options) => {
         const live = options?.live === true
         const after = Option.match(cursor, { onNone: () => 0, onSome: (at) => at.eventSequenceNumber })
-        const pages = transport.pull(storeId, after, live).pipe(Stream.catch(pulled))
+        const pages = transport.pull(storeId, after, live).pipe(Stream.catch(failedPull))
         const endless = live ? Stream.concat(pages, Stream.fail(offline("the live pull ended"))) : pages
 
         return endless.pipe(
-          Stream.tap(() => reachable(true)),
-          Stream.tapError(() => reachable(false)),
+          Stream.tap(() => pulled(true)),
+          Stream.tapError(() => pulled(false)),
           Stream.map(toItem)
         )
       },
-      push: (batch) => transport.send(storeId, batch).pipe(Effect.asVoid, Effect.catch(refused(batch))),
+      push: (batch) => send(batch).pipe(Effect.asVoid, Effect.catch(refused(batch))),
       metadata: { name: "habits", description: "Events kept in the habits SQLite file" },
       supports: { pullPageInfoKnown: true, pullLive: true }
     })

@@ -11,7 +11,7 @@ Feature: Logging offline
     Then "Vitamins" is done
     And I see "You're offline"
     When my connection comes back
-    Then the "LoadAll" trace reaches the database through "SyncEntries"
+    Then the server stores the phone's "v1.EntryRecorded"
     And I no longer see "You're offline"
     When I reload Today
     Then "Vitamins" is done

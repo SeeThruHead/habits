@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import * as Path from "node:path"
 import { Predicate } from "effect"
 import { duplicates } from "./duplicates.ts"
-import { isPureDomainModule, isServerOnlyDomainFile } from "./layout.ts"
+import { isPureDomainModule, isServerOnlyDomainFile, isSharedService } from "./layout.ts"
 
 type Loc = { readonly start: { readonly line: number }; readonly end: { readonly line: number } }
 
@@ -146,6 +146,7 @@ const mayImportSql = (file: string, path: string | undefined): boolean => {
 
 const isServerOnly = (target: string | undefined): boolean => {
   if (target === undefined) return false
+  if (isSharedService(target)) return false
   if (isServerOnlyDomainFile(target)) return true
 
   return serverOnlyTargets.some((pattern) => pattern.test(target))

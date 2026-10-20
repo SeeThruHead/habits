@@ -13,7 +13,12 @@ import { ApiClient, AuthClient } from "../api/ApiClient.ts"
 import { AppVersion } from "../api/AppVersion.ts"
 import { BrowserPush } from "../api/BrowserPush.ts"
 import { LocalLog } from "../api/LocalLog.ts"
-import { withPending } from "./pending.ts"
+import { LocalStore } from "../api/LocalStore.ts"
+import type { ProfileView } from "../../features/account/contract.ts"
+import * as BoardSteps from "../../features/dashboards/steps.ts"
+import * as HabitSteps from "../../features/habits/steps.ts"
+import * as LogSteps from "../../features/log/steps.ts"
+import { Actor } from "../../kernel/Actor.ts"
 import type { PushState } from "../api/BrowserPush.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Settings from "../pages/settings/update.ts"
@@ -33,53 +38,48 @@ const isUnauthenticated = Schema.is(Schema.TaggedStruct("Unauthenticated", {}))
 
 const isTransport = Schema.is(Schema.TaggedStruct("RpcClientError", {}))
 
-const syncNow = Effect.gen(function* () {
-  const local = yield* LocalLog
-  const api = yield* ApiClient
-  const queued = yield* local.pending
-  const { counts } = yield* api.SyncEntries({ entries: queued })
+const asUser = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(LocalStore, (local) =>
+    Effect.flatMap(local.user, (userId) => Effect.provideService(effect, Actor, Actor.of({ userId })))
+  )
 
-  yield* local.acknowledge(queued.map((entry) => entry.entryId))
+const stored = Effect.gen(function* () {
+  const catalogue = yield* HabitSteps.listHabits({})
+  const counts = yield* LogSteps.countsFor({})
+  const boards = yield* BoardSteps.listBoards({})
 
-  return Message.Synced({ counts, pending: yield* local.pending })
+  return { catalogue, counts, boards }
 })
 
-type Unsent = typeof Message.SignedOut.Type | typeof Message.WentOffline.Type | typeof Message.Failed.Type
+export const readStore = asUser(stored)
 
-const unsent = (error: unknown): Effect.Effect<Unsent> => {
-  if (isUnauthenticated(error)) return Effect.succeed(Message.SignedOut())
-  if (isTransport(error)) return Effect.succeed(Message.WentOffline())
+const opened = Effect.fnUntraced(function* (profile: ProfileView, online: boolean) {
+  const local = yield* LocalStore
+  yield* local.use(profile.profile.userId)
+  const data = { profile, ...(yield* Effect.orDie(readStore)) }
 
-  return failed(error)
-}
+  return online ? Message.Loaded({ data }) : Message.LoadedOffline({ data })
+})
 
-const fromPhone = Effect.fnUntraced(function* (
-  error: unknown
-): Effect.fn.Return<Unsent | typeof Message.LoadedOffline.Type, never, LocalLog> {
-  if (!isTransport(error)) return yield* unsent(error)
+const fromPhone = Effect.fnUntraced(function* (error: unknown) {
+  if (isUnauthenticated(error)) return Message.SignedOut()
+  if (!isTransport(error)) return yield* failed(error)
   const local = yield* LocalLog
-  const saved = yield* local.saved
+  const saved = yield* local.profile
   if (Option.isNone(saved)) return yield* failed(error)
 
-  return Message.LoadedOffline({
-    data: { ...saved.value, counts: withPending(saved.value.counts, yield* local.pending) }
-  })
+  return yield* opened(saved.value, false)
 })
 
 export const LoadAll = Command.define("LoadAll", {
-  messages: [Message.Loaded, Message.LoadedOffline, Message.SignedOut, Message.Failed, Message.WentOffline],
+  messages: [Message.Loaded, Message.LoadedOffline, Message.SignedOut, Message.Failed],
   execute: Effect.gen(function* () {
     const api = yield* ApiClient
     const local = yield* LocalLog
-    yield* syncNow.pipe(Effect.ignore)
-    const [profile, catalogue, counts, boards] = yield* Effect.all(
-      [api.GetProfile({ withTokens: true }), api.ListHabits({}), api.GetCounts({}), api.ListBoards({})],
-      { concurrency: "unbounded" }
-    )
-    const data = { profile, catalogue, counts, boards }
-    yield* local.save(data)
+    const profile = yield* api.GetProfile({ withTokens: true })
+    yield* local.saveProfile(profile)
 
-    return Message.Loaded({ data: { ...data, counts: withPending(counts, yield* local.pending) } })
+    return yield* opened(profile, true)
   }).pipe(Effect.catch(fromPhone))
 })
 
@@ -100,24 +100,23 @@ export const LogOut = Command.define("LogOut", {
   execute: Effect.flatMap(AuthClient, (auth) => auth.logOut).pipe(Effect.as(Message.SignedOut()))
 })
 
+const changed = Effect.map(readStore, (data) => Message.StoreChanged(data))
+
+const press = Effect.fnUntraced(function* (habitId: HabitId, forDay: Day, undo: boolean) {
+  const local = yield* LocalLog
+  const stamp = { entryId: yield* newId(EntryId), occurredAt: yield* DateTime.now, deviceId: yield* local.deviceId }
+  const input = { ...stamp, habitId, forDay }
+
+  yield* undo
+    ? asUser(LogSteps.undoLastTap(input)).pipe(Effect.ignore)
+    : asUser(LogSteps.logTap(input)).pipe(Effect.ignore)
+})
+
 export const Tap = Command.define("Tap", {
   args: { habitId: HabitId, forDay: Day, undo: Schema.Boolean },
-  messages: [Message.Synced, Message.WentOffline, Message.SignedOut, Message.Failed],
+  messages: [Message.StoreChanged, Message.Failed],
   execute: ({ habitId, forDay, undo }) =>
-    Effect.gen(function* () {
-      const local = yield* LocalLog
-
-      yield* local.append({
-        _tag: undo ? "UndoLast" : "Log",
-        entryId: yield* newId(EntryId),
-        habitId,
-        forDay,
-        occurredAt: yield* DateTime.now,
-        deviceId: yield* local.deviceId
-      })
-
-      return yield* syncNow
-    }).pipe(Effect.catch(unsent))
+    press(habitId, forDay, undo).pipe(Effect.andThen(changed), Effect.catch(failed))
 })
 
 export const SaveHabit = Command.define("SaveHabit", {
@@ -129,22 +128,21 @@ export const SaveHabit = Command.define("SaveHabit", {
   },
   messages: [Message.HabitSaved, Message.Failed],
   execute: ({ save }) =>
-    Effect.gen(function* () {
-      const api = yield* ApiClient
-      const habit =
-        save._tag === "Create"
-          ? yield* api.CreateHabit(save.config)
-          : yield* api.UpdateHabit({ habitId: save.habitId, ...save.patch })
-
-      return Message.HabitSaved({ habit })
-    }).pipe(Effect.catch(failed))
+    asUser(
+      save._tag === "Create"
+        ? HabitSteps.createHabit(save.config)
+        : HabitSteps.updateHabit({ habitId: save.habitId, ...save.patch })
+    ).pipe(
+      Effect.map((habit) => Message.HabitSaved({ habit })),
+      Effect.catch(failed)
+    )
 })
 
 export const ArchiveHabit = Command.define("ArchiveHabit", {
   args: { habitId: HabitId },
   messages: [Message.HabitArchived, Message.Failed],
   execute: ({ habitId }) =>
-    Effect.flatMap(ApiClient, (api) => api.ArchiveHabit({ habitId })).pipe(
+    asUser(HabitSteps.archiveHabit({ habitId })).pipe(
       Effect.as(Message.HabitArchived({ habitId })),
       Effect.catch(failed)
     )
@@ -154,7 +152,7 @@ export const CreateCategory = Command.define("CreateCategory", {
   args: { fields: CategoryFields },
   messages: [Message.CategoryCreated, Message.Failed],
   execute: ({ fields }) =>
-    Effect.flatMap(ApiClient, (api) => api.CreateCategory(fields)).pipe(
+    asUser(HabitSteps.createCategory(fields)).pipe(
       Effect.map((category) => Message.CategoryCreated({ category })),
       Effect.catch(failed)
     )
@@ -194,7 +192,7 @@ export const SaveBoard = Command.define("SaveBoard", {
   args: { board: Board },
   messages: [Message.BoardSaved, Message.Failed],
   execute: ({ board }) =>
-    Effect.flatMap(ApiClient, (api) => api.SaveBoard({ boardId: board.id, name: board.name, tiles: board.tiles })).pipe(
+    asUser(BoardSteps.saveBoard({ boardId: board.id, name: board.name, tiles: board.tiles })).pipe(
       Effect.map((saved) => Message.BoardSaved({ board: saved })),
       Effect.catch(failed)
     )

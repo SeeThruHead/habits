@@ -5,6 +5,7 @@ import { createBdd } from "playwright-bdd"
 import { DayCutoffHour, addDays, dayOf } from "../../src/kernel/Day.ts"
 import { test } from "../support/fixtures.ts"
 import type { User } from "../support/fixtures.ts"
+import type { Trace } from "../support/traces.ts"
 
 const { Given, When, Then } = createBdd(test)
 
@@ -146,6 +147,22 @@ Then("the {string} trace reaches the database through {string}", async ({ traces
   const span = trace.spans.find((candidate) => candidate.attributes["action"] === action)
   expect(span?.attributes["outcome"]).toBe("ok")
   expect(trace.spans.map((candidate) => candidate.service)).toContain("habits-web")
+})
+
+Then("the {string} trace commits on the phone through {string}", async ({ traces }, root: string, step: string) => {
+  const trace = await traces.expectTrace(root, [step, "LiveStore.commit"])
+  expect(trace.spans.map((candidate) => candidate.service)).toContain("habits-web")
+})
+
+const pushed = (trace: Trace, event: string): boolean =>
+  trace.spans.some((span) => span.name === "Sync.Push" && String(span.attributes["events"]).includes(event))
+
+const stored = (trace: Trace): boolean =>
+  ["EventLog.append", "EventLogRepo.append", "sqlite"].every((name) => trace.spans.some((span) => span.name === name))
+
+Then("the server stores the phone's {string}", async ({ traces }, event: string) => {
+  const found = async () => (await traces.all()).some((trace) => pushed(trace, event) && stored(trace))
+  await expect.poll(found, { message: `a sync push of ${event} stored in the database`, timeout: 15_000 }).toBe(true)
 })
 
 const openHabit = async (page: Page, habit: string) => {

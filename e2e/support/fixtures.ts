@@ -28,8 +28,25 @@ const contains = (trace: Trace, root: string, includes: ReadonlyArray<string>): 
 const usernameFor = (testId: string, project: string): string =>
   `${project.slice(0, 3)}${testId.replace(/[^a-z0-9]/g, "").slice(-24)}`
 
+const hidePush = () => Reflect.deleteProperty(globalThis, "PushManager")
+
 export const test = base.extend<{ traces: Traces; user: User }>({
   baseURL: async ({}, use) => use(readStack().baseUrl),
+  context: async ({ playwright, browserName, baseURL }, use, testInfo) => {
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use
+    const context = await playwright[browserName].launchPersistentContext(testInfo.outputPath("profile"), {
+      ...(baseURL === undefined ? {} : { baseURL }),
+      ...(viewport === undefined ? {} : { viewport }),
+      ...(userAgent === undefined ? {} : { userAgent }),
+      ...(deviceScaleFactor === undefined ? {} : { deviceScaleFactor }),
+      ...(isMobile === undefined ? {} : { isMobile }),
+      ...(hasTouch === undefined ? {} : { hasTouch })
+    })
+    if (browserName === "webkit") await context.addInitScript(hidePush)
+    await use(context)
+    await context.close()
+  },
+  page: async ({ context }, use) => use(context.pages()[0] ?? (await context.newPage())),
   user: async ({}, use, testInfo) =>
     use({ username: usernameFor(testInfo.testId, testInfo.project.name), password: "correct horse battery" }),
   traces: async ({}, use, testInfo) => {

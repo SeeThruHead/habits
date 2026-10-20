@@ -7,7 +7,8 @@ Feature: Logging a habit
   Scenario: A tap logs the habit and is traced from the browser to the database
     When I tap "Vitamins"
     Then "Vitamins" is done
-    And the "Tap" trace reaches the database through "SyncEntries"
+    And the "Tap" trace commits on the phone through "Tracking.recordDone"
+    And the server stores the phone's "v1.EntryRecorded"
 
   Scenario: The log survives a reload
     When I tap "Vitamins"
@@ -18,4 +19,5 @@ Feature: Logging a habit
     When I tap "Vitamins"
     And I hold "Vitamins"
     Then "Vitamins" is not done
-    And the "Tap" trace reaches the database through "SyncEntries"
+    And the "Tap" trace commits on the phone through "Tracking.undoLast"
+    And the server stores the phone's "v1.EntryRecorded"

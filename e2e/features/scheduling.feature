@@ -11,7 +11,8 @@ Feature: Habits done a few times a week
     And I log it today
     And I go to "Today"
     Then "Peloton" is done
-    And the "Tap" trace reaches the database through "SyncEntries"
+    And the "Tap" trace commits on the phone through "Tracking.recordDone"
+    And the server stores the phone's "v1.EntryRecorded"
 
   Scenario: Make-ups can be turned off
     When I open "Peloton"

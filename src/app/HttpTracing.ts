@@ -1,7 +1,7 @@
 import { Effect, Layer } from "effect"
 import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http"
 
-const tracedPrefixes = ["/rpc", "/mcp", "/auth/"]
+const tracedPrefixes = ["/rpc", "/sync", "/mcp", "/auth/"]
 
 const pathOf = (url: string) => url.replace(/\?.*$/, "")
 

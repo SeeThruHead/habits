@@ -1,7 +1,9 @@
-import { BrowserCrypto } from "@effect/platform-browser"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option } from "effect"
-import { KeyValueStore } from "effect/persistence"
+import { DateTime, Effect, Layer } from "effect"
+import { TestClock } from "effect/testing"
+import { Phone, seeded } from "../../../test/phone.ts"
+import { Tracking } from "../../domains/tracking/Tracking.ts"
+import { countOn } from "../../domains/tracking/DayCount.ts"
 import { ApiClient } from "../api/ApiClient.ts"
 import { LocalLog } from "../api/LocalLog.ts"
 import * as Sample from "../sample/sample.ts"
@@ -9,60 +11,68 @@ import * as Commands from "./commands.ts"
 
 const unreachable = "http://127.0.0.1:9"
 
-const Phone = Layer.mergeAll(
-  LocalLog.layer.pipe(Layer.provide([KeyValueStore.layerMemory, BrowserCrypto.layer])),
-  ApiClient.layer(unreachable),
-  BrowserCrypto.layer
-)
+const Offline = Layer.mergeAll(Phone, ApiClient.layer(unreachable))
 
 const data = Sample.data()
 
+const userId = data.profile.profile.userId
+
+const onSampleDay = TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-18T16:00:00Z")))
+
+const stretch = data.catalogue.habits.find((habit) => habit.name === "Stretch")
+
 describe("offline", () => {
-  it.effect("the phone keeps one device id, and its queue until entries are acknowledged", () =>
+  it.effect("a tap with no server counts at once and is kept in the phone's store with this device's id", () =>
     Effect.gen(function* () {
-      const habitId = data.catalogue.habits[0]?.id
-      if (habitId === undefined) return assert.fail("sample has habits")
+      if (stretch === undefined) return assert.fail("sample has Stretch")
+      yield* onSampleDay
+      yield* seeded(userId, data.catalogue)
       const local = yield* LocalLog
-      const first = yield* local.deviceId
-      const again = yield* local.deviceId
+      const device = yield* local.deviceId
 
-      yield* Commands.Tap({ habitId, forDay: Sample.today, undo: false }).effect
-      const queued = yield* local.pending
-      yield* local.acknowledge(queued.map((entry) => entry.entryId))
+      const tapped = yield* Commands.Tap({ habitId: stretch.id, forDay: Sample.today, undo: false }).effect
+      const tracking = yield* Tracking
+      const history = yield* tracking.history(userId, stretch.id)
 
-      assert.strictEqual(first, again)
-      assert.lengthOf(queued, 1)
-      assert.strictEqual(queued[0]?.deviceId, first)
-      assert.lengthOf(yield* local.pending, 0)
-    }).pipe(Effect.provide(Phone))
-  )
-
-  it.effect("a tap with no server is kept and reported as offline", () =>
-    Effect.gen(function* () {
-      const habitId = data.catalogue.habits[0]?.id
-      if (habitId === undefined) return assert.fail("sample has habits")
-
-      const tapped = yield* Commands.Tap({ habitId, forDay: Sample.today, undo: true }).effect
-      const local = yield* LocalLog
-
-      assert.strictEqual(tapped._tag, "WentOffline")
+      assert.strictEqual(tapped._tag, "StoreChanged")
+      if (tapped._tag !== "StoreChanged") return
+      assert.strictEqual(countOn(tapped.counts.counts, stretch.id, Sample.today), 1)
       assert.deepStrictEqual(
-        (yield* local.pending).map((entry) => entry._tag),
-        ["UndoLast"]
+        history.map((entry) => entry.deviceId),
+        [device]
       )
-    }).pipe(Effect.provide(Phone))
+      assert.strictEqual(yield* local.deviceId, device)
+    }).pipe(Effect.provide(Offline))
   )
 
-  it.effect("with no server the app opens from what the phone saved, and says so; with nothing saved it can't", () =>
+  it.effect("an undo with nothing to undo changes nothing", () =>
     Effect.gen(function* () {
-      const local = yield* LocalLog
-      const nothing = yield* Commands.LoadAll().effect
-      yield* local.save(data)
-      const saved = yield* Commands.LoadAll().effect
+      if (stretch === undefined) return assert.fail("sample has Stretch")
+      yield* onSampleDay
+      yield* seeded(userId, data.catalogue)
 
-      assert.strictEqual(nothing._tag, "Failed")
-      assert.strictEqual(saved._tag, "LoadedOffline")
-      assert.isTrue(Option.isSome(yield* local.saved))
-    }).pipe(Effect.provide(Phone))
+      const undone = yield* Commands.Tap({ habitId: stretch.id, forDay: Sample.today, undo: true }).effect
+
+      assert.strictEqual(undone._tag, "StoreChanged")
+      if (undone._tag !== "StoreChanged") return
+      assert.strictEqual(countOn(undone.counts.counts, stretch.id, Sample.today), 0)
+    }).pipe(Effect.provide(Offline))
+  )
+
+  it.effect(
+    "with no server the app opens from the saved profile and the phone's store; with nothing saved it can't",
+    () =>
+      Effect.gen(function* () {
+        const local = yield* LocalLog
+        const nothing = yield* Commands.LoadAll().effect
+        yield* seeded(userId, data.catalogue)
+        yield* local.saveProfile(data.profile)
+        const saved = yield* Commands.LoadAll().effect
+
+        assert.strictEqual(nothing._tag, "Failed")
+        assert.strictEqual(saved._tag, "LoadedOffline")
+        if (saved._tag !== "LoadedOffline") return
+        assert.lengthOf(saved.data.catalogue.habits, data.catalogue.habits.length)
+      }).pipe(Effect.provide(Offline))
   )
 })

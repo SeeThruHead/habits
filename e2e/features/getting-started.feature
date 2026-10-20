@@ -7,4 +7,5 @@ Feature: Getting started
     And I add the habit "Vitamins" in "Health"
     And I go to "Today"
     Then "Vitamins" is not done
-    And the "SaveHabit" trace reaches the database through "CreateHabit"
+    And the "SaveHabit" trace commits on the phone through "Catalogue.createHabit"
+    And the server stores the phone's "v1.HabitCreated"
