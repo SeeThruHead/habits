@@ -1,7 +1,7 @@
 import type { Day } from "../../kernel/Day.ts"
 import { beforeLast, chunk, lastDays } from "../../kernel/Series.ts"
 import type * as History from "./History.ts"
-import { judge } from "./Judgement.ts"
+import { judgeDays } from "./Judgement.ts"
 import type { Judgement } from "./Judgement.ts"
 import type { Rules } from "./Rules.ts"
 
@@ -27,11 +27,8 @@ const fixed: { readonly [tag in Exclude<Judgement["_tag"], "Partial">]: Score } 
 export const ofJudgement = (judgement: Judgement): Score =>
   judgement._tag === "Partial" ? judgement.fraction : fixed[judgement._tag]
 
-export const ofDay = (rules: Rules, history: History.History, day: Day): Score =>
-  ofJudgement(judge(rules, history, day))
-
 export const series = (rules: Rules, history: History.History, days: ReadonlyArray<Day>): ReadonlyArray<Score> =>
-  days.map((day) => ofDay(rules, history, day))
+  judgeDays(rules, history, days).map(ofJudgement)
 
 export const mean = (values: ReadonlyArray<Score>): Score => {
   const known = tracked(values)

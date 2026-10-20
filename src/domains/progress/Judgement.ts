@@ -80,19 +80,36 @@ const step = (week: Week, ledger: Ledger, day: Day): Ledger => {
   return week.plan.includes(day) ? onAsked(week, ledger, day, count) : onFree(week, ledger, day, count)
 }
 
-const weekOf = (rules: Rules, history: History.History, day: Day): ReadonlyMap<Day, Judgement> => {
-  const start = weekStart(day)
-  const week = { rules, history, plan: Plan.assigned(rules, start) }
+const weekOf = (rules: Rules, history: History.History, plan: ReadonlyArray<Day>, start: Day) => {
+  const week = { rules, history, plan }
   const days = Array.from({ length: 7 }, (_, offset) => addDays(start, offset)).filter((each) => each <= history.today)
 
-  return days.reduce((ledger, each) => step(week, ledger, each), opened).judged
+  return [...days.reduce((ledger, each) => step(week, ledger, each), opened).judged]
 }
 
 const avoided = (count: number): Judgement => (count === 0 ? { _tag: "Clean" } : { _tag: "Slipped", slips: count })
 
-export const judge = (rules: Rules, history: History.History, day: Day): Judgement => {
-  if (!isTracked(rules, day)) return { _tag: "Untracked" }
-  if (rules.kind === "avoid") return avoided(History.countOn(history, rules.id, day))
+const ledgerFor = (rules: Rules, history: History.History, days: ReadonlyArray<Day>): ReadonlyMap<Day, Judgement> => {
+  const plans = Plan.weeks(rules, history.today)
+  const starts = [...new Set(days.map(weekStart))]
 
-  return weekOf(rules, history, day).get(day) ?? off
+  return new Map(starts.flatMap((start) => weekOf(rules, history, plans.get(start) ?? [], start)))
 }
+
+const judgeWith =
+  (rules: Rules, history: History.History, ledger: ReadonlyMap<Day, Judgement>) =>
+  (day: Day): Judgement => {
+    if (!isTracked(rules, day)) return { _tag: "Untracked" }
+    if (rules.kind === "avoid") return avoided(History.countOn(history, rules.id, day))
+
+    return ledger.get(day) ?? off
+  }
+
+const ledgerIfDone = (rules: Rules, history: History.History, days: ReadonlyArray<Day>) =>
+  rules.kind === "avoid" ? new Map<Day, Judgement>() : ledgerFor(rules, history, days)
+
+export const judgeDays = (rules: Rules, history: History.History, days: ReadonlyArray<Day>): ReadonlyArray<Judgement> =>
+  days.map(judgeWith(rules, history, ledgerIfDone(rules, history, days)))
+
+export const judge = (rules: Rules, history: History.History, day: Day): Judgement =>
+  judgeWith(rules, history, ledgerIfDone(rules, history, [day]))(day)

@@ -1,6 +1,7 @@
 import { addDays, daysBetween } from "../../kernel/Day.ts"
 import type { Day } from "../../kernel/Day.ts"
-import { judge } from "./Judgement.ts"
+import { judgeDays } from "./Judgement.ts"
+import type { Judgement } from "./Judgement.ts"
 import type { History } from "./History.ts"
 import type { Rules } from "./Rules.ts"
 
@@ -10,12 +11,12 @@ const holding = new Set(["Done", "Clean"])
 
 const failing = new Set(["Missed", "Partial", "Slipped", "Untracked"])
 
-const verdict = (rules: Rules, history: History, day: Day): Verdict => {
-  const tag = judge(rules, history, day)._tag
+const verdict = (rules: Rules, judgement: Judgement, isToday: boolean): Verdict => {
+  const tag = judgement._tag
   if (holding.has(tag)) return "holds"
   if (!failing.has(tag)) return "passes"
 
-  return day === history.today && rules.kind === "do" ? "passes" : "breaks"
+  return isToday && rules.kind === "do" ? "passes" : "breaks"
 }
 
 const earliest = (rules: Rules, history: History): Day =>
@@ -23,7 +24,8 @@ const earliest = (rules: Rules, history: History): Day =>
 
 export const of = (rules: Rules, history: History): number => {
   const span = Math.max(0, daysBetween(earliest(rules, history), history.today) + 1)
-  const verdicts = Array.from({ length: span }, (_, back) => verdict(rules, history, addDays(history.today, -back)))
+  const days = Array.from({ length: span }, (_, back) => addDays(history.today, -back))
+  const verdicts = judgeDays(rules, history, days).map((judgement, index) => verdict(rules, judgement, index === 0))
   const broken = verdicts.indexOf("breaks")
 
   return (broken === -1 ? verdicts : verdicts.slice(0, broken)).filter((each) => each === "holds").length
