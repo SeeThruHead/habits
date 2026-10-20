@@ -30,9 +30,9 @@ const rowKind = (habit: Habit): RowKind => {
 const days = (count: number) => (count === 1 ? "1 day" : `${count} days`)
 
 const avoidNote = (habit: Habit, progress: HabitProgress): string => {
-  if (progress.count > 0) return ""
+  if (progress.count > 0) return "Hold to take it back"
 
-  return habit.streak ? `${days(progress.streak)} clean` : "Tap if you slipped"
+  return habit.streak ? `${days(progress.streak)} clean` : "Hold if you slipped"
 }
 
 const thisWeek = (habit: Habit, progress: HabitProgress) => `${progress.doneThisWeek} of ${habit.perWeek} this week`

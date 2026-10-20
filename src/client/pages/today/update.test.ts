@@ -2,14 +2,14 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 import { HabitId } from "../../../kernel/Ids.ts"
-import { Message, initial, update } from "./update.ts"
+import { Message, OutMessage, initial, update } from "./update.ts"
 
 const id = HabitId.make("01900000-0000-7000-8000-0000000000a1")
 
 describe("holding a row", () => {
   it.effect("asks to undo only once the press has lasted the full hold time", () =>
     Effect.gen(function* () {
-      const pressed = update(initial, Message.PressedRow({ id, at: 1000 }))
+      const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: false }))
       const timer = pressed.commands?.[0]
       if (timer === undefined) return assert.fail("pressing a row should start the hold timer")
 
@@ -21,6 +21,28 @@ describe("holding a row", () => {
       const held = yield* Fiber.join(fiber)
       assert.deepStrictEqual(held, Message.HeldRow({ id, startedAt: 1000 }))
       assert.deepStrictEqual(update(pressed.model, held).outMessage?._tag, "Undone")
+    })
+  )
+
+  it.effect("an avoided habit ignores a tap, and a hold records or takes back the day's slip", () =>
+    Effect.gen(function* () {
+      const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: true }))
+      const timer = pressed.commands?.[0]
+      if (timer === undefined) return assert.fail("pressing a row should start the hold timer")
+
+      assert.isUndefined(update(pressed.model, Message.ReleasedRow({ id })).outMessage)
+      const fiber = yield* Effect.forkChild(timer.effect)
+      yield* TestClock.adjust("450 millis")
+      const held = yield* Fiber.join(fiber)
+      assert.deepStrictEqual(update(pressed.model, held).outMessage, OutMessage.Slipped({ id }))
+      assert.deepStrictEqual(
+        update(initial, Message.KeyedRow({ id, key: "Enter", avoid: true })).outMessage,
+        OutMessage.Slipped({ id })
+      )
+      assert.deepStrictEqual(
+        update(initial, Message.KeyedRow({ id, key: "Enter", avoid: false })).outMessage,
+        OutMessage.Logged({ id })
+      )
     })
   )
 })

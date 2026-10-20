@@ -46,6 +46,9 @@ const limitOf = (session: Ready, habitId: HabitId): number => {
   return habit === undefined ? 0 : dailyLimit(habit)
 }
 
+const slipped = (session: Ready, habitId: HabitId): boolean =>
+  countOn(session.data.counts.counts, habitId, session.data.counts.today) > 0
+
 const tapped = (session: Ready, habitId: HabitId, undo: boolean): Step => {
   const today = session.data.counts.today
   const current = countOn(session.data.counts.counts, habitId, today)
@@ -87,6 +90,7 @@ const today = (session: Ready, message: Today.Message): Step => {
   return Today.OutMessage.match<Step>(next.outMessage, {
     Logged: ({ id }) => withCommands(tapped(base, id, false), commands),
     Undone: ({ id }) => withCommands(tapped(base, id, true), commands),
+    Slipped: ({ id }) => withCommands(tapped(base, id, slipped(base, id)), commands),
     AddHabit: () => ({
       session: {
         ...base,

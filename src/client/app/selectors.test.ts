@@ -34,8 +34,8 @@ describe("today rows", () => {
   it("an avoided habit invites a tap only while the day is clean", () => {
     const rows = todayRows(data)
 
-    assert.strictEqual(row(rows, "No sugar").note, "Tap if you slipped")
-    assert.strictEqual(row(rows, "Doomscrolling").note, "")
+    assert.strictEqual(row(rows, "No sugar").note, "Hold if you slipped")
+    assert.strictEqual(row(rows, "Doomscrolling").note, "Hold to take it back")
     assert.strictEqual(row(rows, "No sugar").kind, "avoid")
     assert.strictEqual(row(rows, "No sugar").target, 0)
   })

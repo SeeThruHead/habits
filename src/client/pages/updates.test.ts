@@ -230,7 +230,7 @@ const keyOutcomes: { readonly [key: string]: Today.OutMessage | undefined } = {
 
 describe("today gestures", () => {
   const id = habit.id
-  const press = Today.update(Today.initial, Today.Message.PressedRow({ id, at: 10 }))
+  const press = Today.update(Today.initial, Today.Message.PressedRow({ id, at: 10, avoid: false }))
   it("distinguishes taps, holds, cancelled presses, and stale timer callbacks", () => {
     expect(Today.isHolding(press.model, id)).toBe(true)
     expect(Today.isHolding(press.model, other.id)).toBe(false)
@@ -249,7 +249,7 @@ describe("today gestures", () => {
     expect(Today.update(Today.initial, Today.Message.PressedAddHabit()).outMessage).toEqual(Today.OutMessage.AddHabit())
   })
   it.each(["Enter", " ", "Backspace", "Delete", "Escape"])("supports keyboard %s", (key) => {
-    const result = Today.update(Today.initial, Today.Message.KeyedRow({ id, key }))
+    const result = Today.update(Today.initial, Today.Message.KeyedRow({ id, key, avoid: false }))
     expect(result.outMessage).toEqual(keyOutcomes[key])
   })
 })

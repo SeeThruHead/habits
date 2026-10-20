@@ -82,10 +82,10 @@ const habitRow = (h: HtmlBuilder<Message>, model: Props, row: Row, first: boolea
     done,
     first,
     holding: isHolding(model.ui, row.id),
-    onPress: (at) => Message.PressedRow({ id: row.id, at }),
+    onPress: (at) => Message.PressedRow({ id: row.id, at, avoid: row.kind === "avoid" }),
     onRelease: Message.ReleasedRow({ id: row.id }),
     onLeave: Message.LeftRow({ id: row.id }),
-    onKey: (key) => Message.KeyedRow({ id: row.id, key }),
+    onKey: (key) => Message.KeyedRow({ id: row.id, key, avoid: row.kind === "avoid" }),
     children: [
       mark(h, model.look, row),
       RowText(h, {
@@ -148,7 +148,7 @@ export const page = (model: Props, h: HtmlBuilder<Message>): Html =>
               action: { label: "Add a habit", onPress: Message.PressedAddHabit() }
             })
           ]
-        : [Hint(h, { text: "Tap to log. Hold to undo." })])
+        : [Hint(h, { text: "Tap to log. Hold to undo. Hold an avoided habit to record a slip." })])
     ]
   })
 

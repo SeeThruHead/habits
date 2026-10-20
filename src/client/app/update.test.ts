@@ -134,7 +134,7 @@ describe("signing in", () => {
 describe("today", () => {
   it("a tap counts straight away and is sent to the server", () => {
     const tapped = run(loadedOn(phone), [
-      Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 0 }) }),
+      Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 0, avoid: false }) }),
       Message.GotToday({ message: Today.Message.ReleasedRow({ id: stretch.id }) })
     ])
 
@@ -162,15 +162,25 @@ describe("today", () => {
   })
 
   it("a habit already at its limit for the day ignores another tap", () => {
-    const doomscrolling = required(Sample.habits.find((habit) => habit.name === "Doomscrolling"))
     const again = run(loadedOn(phone), [
-      Message.GotToday({ message: Today.Message.KeyedRow({ id: doomscrolling.id, key: "Enter" }) }),
-      Message.GotToday({ message: Today.Message.KeyedRow({ id: meditate.id, key: "Enter" }) })
+      Message.GotToday({ message: Today.Message.KeyedRow({ id: meditate.id, key: "Enter", avoid: false }) })
     ])
 
     assert.deepStrictEqual(names(again), [])
-    assert.strictEqual(valueOf(again.model, "Doomscrolling"), 1)
     assert.strictEqual(valueOf(again.model, "Meditate"), 1)
+  })
+
+  it("holding an avoided habit records a slip on a clean day and takes it back on a slipped one", () => {
+    const doomscrolling = required(Sample.habits.find((habit) => habit.name === "Doomscrolling"))
+    const sugar = required(Sample.habits.find((habit) => habit.name === "No sugar"))
+    const held = run(loadedOn(phone), [
+      Message.GotToday({ message: Today.Message.KeyedRow({ id: doomscrolling.id, key: "Enter", avoid: true }) }),
+      Message.GotToday({ message: Today.Message.KeyedRow({ id: sugar.id, key: "Enter", avoid: true }) })
+    ])
+
+    assert.deepStrictEqual(names(held), ["Tap", "Tap"])
+    assert.strictEqual(valueOf(held.model, "Doomscrolling"), 0)
+    assert.strictEqual(valueOf(held.model, "No sugar"), 1)
   })
 
   it("when the server says the phone was out of date, it reloads without a notice", () => {
@@ -191,10 +201,10 @@ describe("today", () => {
 
   it("an undo takes the tap back, and does nothing when there is nothing to undo", () => {
     const undone = run(loadedOn(phone), [
-      Message.GotToday({ message: Today.Message.KeyedRow({ id: meditate.id, key: "Backspace" }) })
+      Message.GotToday({ message: Today.Message.KeyedRow({ id: meditate.id, key: "Backspace", avoid: false }) })
     ])
     const nothing = run(loadedOn(phone), [
-      Message.GotToday({ message: Today.Message.KeyedRow({ id: stretch.id, key: "Delete" }) })
+      Message.GotToday({ message: Today.Message.KeyedRow({ id: stretch.id, key: "Delete", avoid: false }) })
     ])
 
     assert.strictEqual(valueOf(undone.model, "Meditate"), 0)
@@ -206,7 +216,7 @@ describe("today", () => {
     Effect.gen(function* () {
       const pressed = update(
         loadedOn(phone),
-        Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 5 }) })
+        Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 5, avoid: false }) })
       )
       const timer = required(pressed.commands?.[0])
       const fiber = yield* Effect.forkChild(timer.effect.pipe(Effect.provide(clients)))

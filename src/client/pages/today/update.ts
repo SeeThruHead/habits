@@ -6,7 +6,7 @@ import { HabitId } from "../../../kernel/Ids.ts"
 
 export const holdMillis = 450
 
-const Press = Schema.Struct({ id: HabitId, startedAt: Schema.Finite, fired: Schema.Boolean })
+const Press = Schema.Struct({ id: HabitId, startedAt: Schema.Finite, fired: Schema.Boolean, avoid: Schema.Boolean })
 
 export const Model = Schema.Struct({ press: Schema.Option(Press) })
 export type Model = typeof Model.Type
@@ -14,11 +14,11 @@ export type Model = typeof Model.Type
 export const initial: Model = { press: Option.none() }
 
 export const Message = defineMessageUnion({
-  PressedRow: { id: HabitId, at: Schema.Finite },
+  PressedRow: { id: HabitId, at: Schema.Finite, avoid: Schema.Boolean },
   HeldRow: { id: HabitId, startedAt: Schema.Finite },
   ReleasedRow: { id: HabitId },
   LeftRow: { id: HabitId },
-  KeyedRow: { id: HabitId, key: Schema.String },
+  KeyedRow: { id: HabitId, key: Schema.String, avoid: Schema.Boolean },
   PressedAddHabit: {}
 })
 export type Message = typeof Message.Type
@@ -26,6 +26,7 @@ export type Message = typeof Message.Type
 export const OutMessage = defineMessageUnion({
   Logged: { id: HabitId },
   Undone: { id: HabitId },
+  Slipped: { id: HabitId },
   AddHabit: {}
 })
 export type OutMessage = typeof OutMessage.Type
@@ -46,18 +47,27 @@ const released: Model = { press: Option.none() }
 const isLiveHold = (model: Model, id: HabitId, startedAt: number): boolean =>
   Option.exists(pressing(model, id), (press) => press.startedAt === startedAt && !press.fired)
 
-const held = (model: Model, id: HabitId, startedAt: number): Return =>
-  isLiveHold(model, id, startedAt)
-    ? { model: { press: Option.some({ id, startedAt, fired: true }) }, outMessage: OutMessage.Undone({ id }) }
-    : { model }
+const isAvoided = (model: Model, id: HabitId): boolean => Option.exists(pressing(model, id), (press) => press.avoid)
+
+const holdOutcome = (avoid: boolean, id: HabitId): OutMessage =>
+  avoid ? OutMessage.Slipped({ id }) : OutMessage.Undone({ id })
+
+const held = (model: Model, id: HabitId, startedAt: number): Return => {
+  if (!isLiveHold(model, id, startedAt)) return { model }
+  const avoid = isAvoided(model, id)
+
+  return { model: { press: Option.some({ id, startedAt, fired: true, avoid }) }, outMessage: holdOutcome(avoid, id) }
+}
+
+const isTap = (model: Model, id: HabitId): boolean =>
+  Option.exists(pressing(model, id), (press) => !press.fired && !press.avoid)
 
 const release = (model: Model, id: HabitId): Return =>
-  Option.exists(pressing(model, id), (press) => !press.fired)
-    ? { model: released, outMessage: OutMessage.Logged({ id }) }
-    : { model: released }
+  isTap(model, id) ? { model: released, outMessage: OutMessage.Logged({ id }) } : { model: released }
 
-const keyed = (model: Model, id: HabitId, key: string): Return => {
-  if (key === "Enter" || key === " ") return { model, outMessage: OutMessage.Logged({ id }) }
+const keyed = (model: Model, id: HabitId, key: string, avoid: boolean): Return => {
+  if (key === "Enter" || key === " ")
+    return { model, outMessage: avoid ? OutMessage.Slipped({ id }) : OutMessage.Logged({ id }) }
   if (key === "Backspace" || key === "Delete") return { model, outMessage: OutMessage.Undone({ id }) }
 
   return { model }
@@ -65,14 +75,14 @@ const keyed = (model: Model, id: HabitId, key: string): Return => {
 
 export const update = (model: Model, message: Message): Return =>
   Message.match<Return>(message, {
-    PressedRow: ({ id, at }) => ({
-      model: { press: Option.some({ id, startedAt: at, fired: false }) },
+    PressedRow: ({ id, at, avoid }) => ({
+      model: { press: Option.some({ id, startedAt: at, fired: false, avoid }) },
       commands: [WaitForHold({ id, startedAt: at })]
     }),
     HeldRow: ({ id, startedAt }) => held(model, id, startedAt),
     ReleasedRow: ({ id }) => release(model, id),
     LeftRow: () => ({ model: released }),
-    KeyedRow: ({ id, key }) => keyed(model, id, key),
+    KeyedRow: ({ id, key, avoid }) => keyed(model, id, key, avoid),
     PressedAddHabit: () => ({ model, outMessage: OutMessage.AddHabit() })
   })
 
