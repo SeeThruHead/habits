@@ -83,6 +83,25 @@ When("I hold {string}", async ({ page }, habit: string) => {
   await page.mouse.up()
 })
 
+When("I start a scroll on {string} and keep my finger down", async ({ page }, habit: string) => {
+  const box = await row(page, habit).boundingBox()
+  if (box === null) throw new Error(`${habit} is not on screen`)
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await [1, 2, 3, 4].reduce(
+    (previous, step) =>
+      previous.then(async () => {
+        await page.waitForTimeout(30)
+        await page.mouse.move(x, y - (box.height / 12) * step)
+      }),
+    Promise.resolve()
+  )
+  await page.waitForTimeout(700)
+  await page.mouse.up()
+})
+
 When("I reload Today", async ({ page }) => {
   await page.reload()
   await go(page, "Today")

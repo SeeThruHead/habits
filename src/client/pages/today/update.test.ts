@@ -2,14 +2,14 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 import { HabitId } from "../../../kernel/Ids.ts"
-import { Message, OutMessage, initial, update } from "./update.ts"
+import { Message, OutMessage, initial, isHolding, isPressing, update } from "./update.ts"
 
 const id = HabitId.make("01900000-0000-7000-8000-0000000000a1")
 
 describe("holding a row", () => {
   it.effect("asks to undo only once the press has lasted the full hold time", () =>
     Effect.gen(function* () {
-      const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: false }))
+      const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 0, y: 0, avoid: false }))
       const timer = pressed.commands?.[0]
       if (timer === undefined) return assert.fail("pressing a row should start the hold timer")
 
@@ -26,7 +26,7 @@ describe("holding a row", () => {
 
   it.effect("an avoided habit ignores a tap, and a hold records or takes back the day's slip", () =>
     Effect.gen(function* () {
-      const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: true }))
+      const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 0, y: 0, avoid: true }))
       const timer = pressed.commands?.[0]
       if (timer === undefined) return assert.fail("pressing a row should start the hold timer")
 
@@ -47,9 +47,39 @@ describe("holding a row", () => {
   )
 })
 
+describe("scrolling from a row", () => {
+  const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 100, y: 400, avoid: true })).model
+  const heldAfter = (model: typeof pressed) => update(model, Message.HeldRow({ id, startedAt: 1000 }))
+
+  it("a finger that moves past a few pixels is a scroll, so the hold never fires and the tap logs nothing", () => {
+    const moved = update(pressed, Message.MovedRow({ id, x: 102, y: 388 })).model
+
+    assert.isUndefined(heldAfter(moved).outMessage)
+    assert.isUndefined(update(moved, Message.TappedRow({ id, avoid: false })).outMessage)
+    assert.isFalse(isHolding(moved, id))
+  })
+
+  it("a finger that stays within a few pixels still holds", () => {
+    const jittered = update(pressed, Message.MovedRow({ id, x: 103, y: 404 })).model
+
+    assert.deepStrictEqual(heldAfter(jittered).outMessage, OutMessage.Slipped({ id }))
+  })
+
+  it("the page scrolling cancels the press, even when the row hears nothing else", () => {
+    const scrolled = update(pressed, Message.ScrolledPage()).model
+
+    assert.isTrue(isPressing(pressed))
+    assert.isFalse(isPressing(scrolled))
+
+    assert.isUndefined(heldAfter(scrolled).outMessage)
+    assert.isUndefined(update(scrolled, Message.TappedRow({ id, avoid: false })).outMessage)
+    assert.deepStrictEqual(update(initial, Message.ScrolledPage()).model, initial)
+  })
+})
+
 describe("tapping a row", () => {
   it("only the browser's tap logs, so lifting a finger after a scroll or a drag logs nothing", () => {
-    const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: false })).model
+    const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 0, y: 0, avoid: false })).model
     const lifted = update(pressed, Message.ReleasedRow({ id }))
 
     assert.isUndefined(lifted.outMessage)
@@ -61,7 +91,7 @@ describe("tapping a row", () => {
   })
 
   it("the tap that ends a hold, and any tap on an avoided habit, log nothing", () => {
-    const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: false })).model
+    const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 0, y: 0, avoid: false })).model
     const held = update(pressed, Message.HeldRow({ id, startedAt: 1000 })).model
     const lifted = update(held, Message.ReleasedRow({ id })).model
     const after = update(lifted, Message.TappedRow({ id, avoid: false }))

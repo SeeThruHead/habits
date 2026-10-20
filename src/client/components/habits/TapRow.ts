@@ -83,7 +83,8 @@ export type TapRowProps<M> = {
   readonly done: boolean
   readonly first: boolean
   readonly holding: boolean
-  readonly onPress: (at: number) => M
+  readonly onPress: (at: number, x: number, y: number) => M
+  readonly onMove: (x: number, y: number) => M
   readonly onRelease: M
   readonly onTap: M
   readonly onLeave: M
@@ -92,9 +93,14 @@ export type TapRowProps<M> = {
 }
 
 const primary =
-  <M>(onPress: (at: number) => M) =>
-  (_pointer: string, button: number, _x: number, _y: number, at: number) =>
-    button === 0 ? Option.some(onPress(at)) : Option.none()
+  <M>(onPress: (at: number, x: number, y: number) => M) =>
+  (_pointer: string, button: number, x: number, y: number, at: number) =>
+    button === 0 ? Option.some(onPress(at, x, y)) : Option.none()
+
+const moving =
+  <M>(holding: boolean, onMove: (x: number, y: number) => M) =>
+  (x: number, y: number, pointer: string) =>
+    holding || pointer !== "mouse" ? Option.some(onMove(x, y)) : Option.none()
 
 export const TapRow = <M>(h: HtmlBuilder<M>, props: TapRowProps<M>): Html =>
   h.keyed("li")(
@@ -115,6 +121,7 @@ export const TapRow = <M>(h: HtmlBuilder<M>, props: TapRowProps<M>): Html =>
       h.AriaPressed(props.done ? "true" : "false"),
       h.AriaLabel(props.label),
       h.OnPointerDown(primary(props.onPress)),
+      h.OnPointerMove(moving(props.holding, props.onMove)),
       h.OnPointerUp(() => Option.some(props.onRelease)),
       h.OnPointerLeave(() => Option.some(props.onLeave)),
       h.OnClick(props.onTap),

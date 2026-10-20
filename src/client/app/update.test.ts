@@ -139,7 +139,7 @@ describe("signing in", () => {
 describe("today", () => {
   it("a tap counts straight away and is sent to the server", () => {
     const tapped = run(loadedOn(phone), [
-      Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 0, avoid: false }) }),
+      Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 0, x: 0, y: 0, avoid: false }) }),
       Message.GotToday({ message: Today.Message.ReleasedRow({ id: stretch.id }) }),
       Message.GotToday({ message: Today.Message.TappedRow({ id: stretch.id, avoid: false }) })
     ])
@@ -242,7 +242,7 @@ describe("today", () => {
     Effect.gen(function* () {
       const pressed = update(
         loadedOn(phone),
-        Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 5, avoid: false }) })
+        Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 5, x: 0, y: 0, avoid: false }) })
       )
       const timer = required(pressed.commands?.[0])
       const fiber = yield* Effect.forkChild(timer.effect.pipe(Effect.provide(clients)))

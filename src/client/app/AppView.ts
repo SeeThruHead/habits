@@ -18,6 +18,7 @@ import * as SettingsPage from "../pages/settings/SettingsPage.ts"
 import * as SettingsProps from "../pages/settings/props.ts"
 import * as TodayPage from "../pages/today/TodayPage.ts"
 import * as TodayProps from "../pages/today/props.ts"
+import * as Today from "../pages/today/update.ts"
 import { defaultAppearance } from "../theme/themes.ts"
 import { Message } from "./messages.ts"
 import { isWide } from "./model.ts"
@@ -90,6 +91,9 @@ const phone = (h: HtmlBuilder<Message>, model: Model, session: Ready): Html =>
     tabs: phoneTabs,
     active: session.page === "board" ? "progress" : session.page,
     onChoose: (page: Page) => Message.Navigated({ page, board: null }),
+    ...(Today.isPressing(session.ui.today)
+      ? { onScroll: Message.GotToday({ message: Today.Message.ScrolledPage() }) }
+      : {}),
     children: [phonePage(h, model, session)]
   })
 

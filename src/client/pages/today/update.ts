@@ -6,15 +6,29 @@ import { HabitId } from "../../../kernel/Ids.ts"
 
 export const holdMillis = 450
 
-const Press = Schema.Struct({ id: HabitId, startedAt: Schema.Finite, fired: Schema.Boolean, avoid: Schema.Boolean })
+const Outcome = Schema.Literals(["pending", "held", "cancelled"])
+
+const Press = Schema.Struct({
+  id: HabitId,
+  startedAt: Schema.Finite,
+  x: Schema.Finite,
+  y: Schema.Finite,
+  avoid: Schema.Boolean,
+  outcome: Outcome
+})
+type Press = typeof Press.Type
 
 export const Model = Schema.Struct({ press: Schema.Option(Press) })
 export type Model = typeof Model.Type
 
+export const scrollSlopPixels = 10
+
 export const initial: Model = { press: Option.none() }
 
 export const Message = defineMessageUnion({
-  PressedRow: { id: HabitId, at: Schema.Finite, avoid: Schema.Boolean },
+  PressedRow: { id: HabitId, at: Schema.Finite, x: Schema.Finite, y: Schema.Finite, avoid: Schema.Boolean },
+  MovedRow: { id: HabitId, x: Schema.Finite, y: Schema.Finite },
+  ScrolledPage: {},
   HeldRow: { id: HabitId, startedAt: Schema.Finite },
   ReleasedRow: { id: HabitId },
   TappedRow: { id: HabitId, avoid: Schema.Boolean },
@@ -45,27 +59,48 @@ const pressing = (model: Model, id: HabitId) => Option.filter(model.press, (pres
 
 const released: Model = { press: Option.none() }
 
-const isLiveHold = (model: Model, id: HabitId, startedAt: number): boolean =>
-  Option.exists(pressing(model, id), (press) => press.startedAt === startedAt && !press.fired)
+const settled = (press: Press, outcome: Press["outcome"]): Model => ({ press: Option.some({ ...press, outcome }) })
 
-const isAvoided = (model: Model, id: HabitId): boolean => Option.exists(pressing(model, id), (press) => press.avoid)
+const isPending = (model: Model, id: HabitId): boolean =>
+  Option.exists(pressing(model, id), (press) => press.outcome === "pending")
+
+const isLiveHold = (model: Model, id: HabitId, startedAt: number): boolean =>
+  Option.exists(pressing(model, id), (press) => press.startedAt === startedAt && press.outcome === "pending")
 
 const holdOutcome = (avoid: boolean, id: HabitId): OutMessage =>
   avoid ? OutMessage.Slipped({ id }) : OutMessage.Undone({ id })
 
-const held = (model: Model, id: HabitId, startedAt: number): Return => {
-  if (!isLiveHold(model, id, startedAt)) return { model }
-  const avoid = isAvoided(model, id)
+const held = (model: Model, id: HabitId, startedAt: number): Return =>
+  Option.match(
+    Option.filter(model.press, () => isLiveHold(model, id, startedAt)),
+    {
+      onNone: () => ({ model }),
+      onSome: (press) => ({ model: settled(press, "held"), outMessage: holdOutcome(press.avoid, id) })
+    }
+  )
 
-  return { model: { press: Option.some({ id, startedAt, fired: true, avoid }) }, outMessage: holdOutcome(avoid, id) }
-}
+const isScroll = (press: Press, x: number, y: number): boolean =>
+  Math.hypot(x - press.x, y - press.y) > scrollSlopPixels
 
-const wasHeld = (model: Model, id: HabitId): boolean => Option.exists(pressing(model, id), (press) => press.fired)
+const moved = (model: Model, id: HabitId, x: number, y: number): Model =>
+  Option.match(
+    Option.filter(pressing(model, id), (press) => press.outcome === "pending" && isScroll(press, x, y)),
+    { onNone: () => model, onSome: (press) => settled(press, "cancelled") }
+  )
 
-const release = (model: Model, id: HabitId): Return => ({ model: wasHeld(model, id) ? model : released })
+const scrolled = (model: Model): Model =>
+  Option.match(
+    Option.filter(model.press, (press) => press.outcome === "pending"),
+    { onNone: () => model, onSome: (press) => settled(press, "cancelled") }
+  )
+
+const wasSettled = (model: Model, id: HabitId): boolean =>
+  Option.exists(pressing(model, id), (press) => press.outcome !== "pending")
+
+const release = (model: Model, id: HabitId): Return => ({ model: wasSettled(model, id) ? model : released })
 
 const tapped = (model: Model, id: HabitId, avoid: boolean): Return => {
-  if (wasHeld(model, id)) return { model: released }
+  if (wasSettled(model, id)) return { model: released }
   if (avoid) return { model: released }
 
   return { model: released, outMessage: OutMessage.Logged({ id }) }
@@ -81,11 +116,13 @@ const keyed = (model: Model, id: HabitId, key: string, avoid: boolean): Return =
 
 export const update = (model: Model, message: Message): Return =>
   Message.match<Return>(message, {
-    PressedRow: ({ id, at, avoid }) => ({
-      model: { press: Option.some({ id, startedAt: at, fired: false, avoid }) },
+    PressedRow: ({ id, at, x, y, avoid }) => ({
+      model: { press: Option.some({ id, startedAt: at, x, y, avoid, outcome: "pending" }) },
       commands: [WaitForHold({ id, startedAt: at })]
     }),
     HeldRow: ({ id, startedAt }) => held(model, id, startedAt),
+    MovedRow: ({ id, x, y }) => ({ model: moved(model, id, x, y) }),
+    ScrolledPage: () => ({ model: scrolled(model) }),
     ReleasedRow: ({ id }) => release(model, id),
     TappedRow: ({ id, avoid }) => tapped(model, id, avoid),
     LeftRow: () => ({ model: released }),
@@ -93,5 +130,6 @@ export const update = (model: Model, message: Message): Return =>
     PressedAddHabit: () => ({ model, outMessage: OutMessage.AddHabit() })
   })
 
-export const isHolding = (model: Model, id: HabitId): boolean =>
-  Option.exists(pressing(model, id), (press) => !press.fired)
+export const isHolding = isPending
+
+export const isPressing = (model: Model): boolean => Option.exists(model.press, (press) => press.outcome === "pending")

@@ -42,12 +42,16 @@ export type PhoneShellProps<M, A> = {
   readonly tabs: ReadonlyArray<Tab<A>>
   readonly active: A
   readonly onChoose: (value: A) => M
+  readonly onScroll?: M
   readonly children: ReadonlyArray<Html>
 }
 
+const scrolling = <M>(h: HtmlBuilder<M>, onScroll: M | undefined) =>
+  onScroll === undefined ? [] : [h.OnScroll(() => onScroll)]
+
 export const PhoneShell = <M, const A extends string>(h: HtmlBuilder<M>, props: PhoneShellProps<M, A>): Html =>
   h.div(sx(h, styles.shell), [
-    h.main(sx(h, styles.body), props.children),
+    h.main([...sx(h, styles.body), ...scrolling(h, props.onScroll)], props.children),
     h.nav(
       sx(h, styles.tabs),
       props.tabs.map((tab) =>

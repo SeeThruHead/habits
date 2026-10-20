@@ -19,6 +19,12 @@ Feature: Avoiding a habit
     Then "Candy" shows "Slipped"
     And the "Tap" trace reaches the database through "SyncEntries"
 
+  Scenario: Starting a scroll on an avoided habit does not record a slip
+    When I start a scroll on "Candy" and keep my finger down
+    Then "Candy" shows "Clean"
+    And I reload Today
+    And "Candy" shows "Clean"
+
   Scenario: Holding again takes the slip back
     When I hold "Candy"
     And I hold "Candy"

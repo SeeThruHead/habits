@@ -129,6 +129,7 @@ export const HabitRows: StoryObj = {
           onPress: () => press(`press ${id}`),
           onRelease: press(`release ${id}`),
           onTap: press(`tap ${id}`),
+          onMove: () => press(`move ${id}`),
           onLeave: press(`leave ${id}`),
           onKey: press,
           children: [
