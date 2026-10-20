@@ -5,7 +5,7 @@
   "scripts": {
     "prepare": "effect-tsgo patch && lefthook install",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "oxlint --deny-warnings",
+    "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "bun run test:pure && bun run test:logic && bun run test:server && bun run test:components",

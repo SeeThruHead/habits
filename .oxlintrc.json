@@ -24,6 +24,7 @@
     "house/run-at-entry-only": "error",
     "house/no-gen-wrapper": "error",
     "house/boundaries": "error",
+    "house/shared-logic": "warn",
     "no-underscore-dangle": [
       "error",
       {

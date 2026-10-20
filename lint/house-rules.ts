@@ -1,12 +1,20 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import * as Path from "node:path"
 import { Predicate } from "effect"
+import { duplicates } from "./duplicates.ts"
 import { isPureDomainModule, isServerOnlyDomainFile } from "./layout.ts"
 
 type Loc = { readonly start: { readonly line: number }; readonly end: { readonly line: number } }
 
 type Node = { readonly type: string; readonly loc: Loc; readonly parent?: Node | null }
 
-type Report = { readonly node: Node; readonly message: string }
+type Position = { readonly line: number; readonly column: number }
+
+type Report = {
+  readonly node: Node
+  readonly message: string
+  readonly loc?: { readonly start: Position; readonly end: Position }
+}
 
 type Context = {
   readonly filename: string
@@ -59,6 +67,29 @@ const srcPath = (file: string): string | undefined => {
 
   return index === -1 ? undefined : normalized.slice(index + "/src/".length)
 }
+
+const rootOf = (file: string): string => {
+  const normalized = posix(file)
+
+  return normalized.slice(0, normalized.lastIndexOf("/src/") + "/src".length)
+}
+
+const duplicateWindow = 40
+
+const sourcesUnder = (root: string) =>
+  existsSync(root)
+    ? readdirSync(root, { recursive: true, encoding: "utf8" })
+        .filter((path) => path.endsWith(".ts"))
+        .map((path) => ({ path: posix(path), text: readFileSync(Path.join(root, path), "utf8") }))
+    : []
+
+const duplicatesByRoot = new Map(
+  ["src", "lint/fixtures/src"].map((root) => {
+    const absolute = posix(Path.resolve(root))
+
+    return [absolute, Map.groupBy(duplicates(sourcesUnder(absolute), duplicateWindow), (found) => found.path)] as const
+  })
+)
 
 const domainOf = (path: string | undefined): string | undefined =>
   path?.startsWith("domains/") === true ? path.split("/")[1] : undefined
@@ -413,6 +444,21 @@ const rules: Readonly<Record<string, Rule>> = {
       if (callee.object !== "stylex" || !styleMethods.has(callee.property ?? "")) return
 
       context.report({ node, message: "styles belong in client/components and client/theme" })
+    }
+  })),
+
+  "shared-logic": rule((context) => ({
+    Program: (node) => {
+      const path = srcPath(context.filename) ?? ""
+      const found = duplicatesByRoot.get(rootOf(context.filename))?.get(path) ?? []
+
+      found.forEach((copy) =>
+        context.report({
+          node,
+          loc: { start: { line: copy.line, column: 0 }, end: { line: copy.endLine, column: 0 } },
+          message: `lines ${copy.line}-${copy.endLine} repeat ${copy.other}:${copy.otherLine}; logic the client and server share belongs once in a pure domain module both import`
+        })
+      )
     }
   })),
 
