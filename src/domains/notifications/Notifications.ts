@@ -3,10 +3,11 @@ import type { Crypto } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { DeliveryFailed, defineTopic } from "../../framework/Outbox.ts"
 import { PushDeviceId } from "../../kernel/Ids.ts"
+import type { Day } from "../../kernel/Day.ts"
 import type { UserId } from "../../kernel/Ids.ts"
 import { newId } from "../../kernel/NewId.ts"
 import { NotificationsRepo } from "./NotificationsRepo.ts"
-import { Notice, isGone } from "./Push.ts"
+import { Notice, NoticeBody, NoticeTitle, isGone } from "./Push.ts"
 import type { InvalidPushKeys, PushDevice, PushEndpoint, PushSubscription, VapidPublicKey } from "./Push.ts"
 import * as WebPush from "./WebPush.ts"
 
@@ -26,9 +27,16 @@ export class Notifications extends Context.Service<
     disable(userId: UserId, endpoint: PushEndpoint): Effect.Effect<void>
     devices(userId: UserId): Effect.Effect<ReadonlyArray<PushDevice>>
     deliver(payload: PushPayload): Effect.Effect<void, DeliveryFailed>
+    markReminderSent(userId: UserId, slot: string, day: Day): Effect.Effect<boolean>
   }
 >()("habits/domains/notifications/Notifications") {
   static readonly push = defineTopic("notifications.push", PushPayload)
+
+  static readonly notice = (title: string, body: string): Notice => ({
+    title: NoticeTitle.make(title.trim().slice(0, 80) || "habits"),
+    body: NoticeBody.make(body.trim().slice(0, 240).trim()),
+    path: "/"
+  })
 
   static readonly layerNoDeps: Layer.Layer<
     Notifications,
@@ -93,7 +101,17 @@ export class Notifications extends Context.Service<
         yield* send(device.value, payload)
       })
 
-      return Notifications.of({ publicKey: keys.publicKey, enable, disable, devices, deliver })
+      const markReminderSent = Effect.fn("Notifications.markReminderSent")(function* (
+        userId: UserId,
+        slot: string,
+        day: Day
+      ) {
+        const now = yield* DateTime.now
+
+        return yield* repo.markReminderSent({ userId, slot, day, now })
+      }, Effect.orDie)
+
+      return Notifications.of({ publicKey: keys.publicKey, enable, disable, devices, deliver, markReminderSent })
     })
   )
 

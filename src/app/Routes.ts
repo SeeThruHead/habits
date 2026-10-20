@@ -19,6 +19,8 @@ import * as HttpTracing from "./HttpTracing.ts"
 import { Api } from "./Api.ts"
 import { RpcHandlers, ToolHandlers } from "./Handlers.ts"
 import * as OidcRoutes from "./OidcRoutes.ts"
+import * as Reminders from "./Reminders.ts"
+import { ReminderSignal } from "./Reminders.ts"
 import * as TelemetryRoutes from "./TelemetryRoutes.ts"
 import { Tools } from "./Tools.ts"
 
@@ -44,6 +46,7 @@ const Mcp = McpServer.toolkit(Tools).pipe(
 const Health = HttpRouter.add("GET", "/healthz", HttpServerResponse.text("ok"))
 
 const Domains = Layer.mergeAll(
+  ReminderSignal.layer,
   Catalogue.layer,
   Tracking.layer,
   Dashboards.layer,
@@ -55,8 +58,12 @@ const Domains = Layer.mergeAll(
 const Framework = Layer.unwrap(
   Effect.gen(function* () {
     const notifications = yield* Notifications
+    const reminders = yield* ReminderSignal
 
-    return Outbox.layer([deliverer(Notifications.push, notifications.deliver)])
+    return Outbox.layer([
+      deliverer(Notifications.push, notifications.deliver),
+      deliverer(Identity.remindersChanged, () => reminders.wake)
+    ])
   })
 ).pipe(Layer.provide(OutboxRepo.layer))
 
@@ -107,5 +114,6 @@ export const Routes = RoutesWith({ cookie: { secure: false }, clientRoot: Option
 export const App = (options: Options) =>
   Layer.mergeAll(
     HttpRouter.serve(Layer.mergeAll(Endpoints(options), HttpTracing.untracedRequests), { disableLogger: true }),
-    Outbox.worker
+    Outbox.worker,
+    Reminders.worker
   ).pipe(Layer.provide(Services), Layer.provide([HttpTracing.layer, FetchHttpClient.layer]))

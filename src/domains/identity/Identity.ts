@@ -1,6 +1,7 @@
-import { Context, DateTime, Duration, Effect, Layer, Option } from "effect"
+import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import type { Crypto } from "effect"
 import { ActorResolver } from "../../framework/Authentication.ts"
+import { defineTopic } from "../../framework/Outbox.ts"
 import { dayOf } from "../../kernel/Day.ts"
 import type { Day, DayClock } from "../../kernel/Day.ts"
 import { ApiTokenId, SessionId, UserId } from "../../kernel/Ids.ts"
@@ -13,6 +14,7 @@ import type { DisplayName, Password, Profile, Subject, Username } from "./Accoun
 import type { ApiTokenName, ApiTokenSummary, Secret } from "./ApiToken.ts"
 import type { Preferences, PreferencesPatch } from "./Preferences.ts"
 import { Passwords } from "./Passwords.ts"
+import type { Schedule } from "./ReminderTimes.ts"
 import * as Secrets from "./Secrets.ts"
 
 const sessionLifetime = Duration.days(30)
@@ -37,6 +39,7 @@ export class Identity extends Context.Service<
     updatePreferences(userId: UserId, patch: PreferencesPatch): Effect.Effect<Preferences>
     dayClock(userId: UserId): Effect.Effect<DayClock>
     today(userId: UserId): Effect.Effect<Day>
+    readonly schedules: Effect.Effect<ReadonlyArray<{ readonly userId: UserId; readonly schedule: Schedule }>>
     issueApiToken(
       userId: UserId,
       name: ApiTokenName
@@ -45,6 +48,8 @@ export class Identity extends Context.Service<
     revokeApiToken(userId: UserId, tokenId: ApiTokenId): Effect.Effect<void, ApiTokenNotFound>
   }
 >()("habits/domains/identity/Identity") {
+  static readonly remindersChanged = defineTopic("identity.reminders-changed", Schema.Struct({ userId: UserId }))
+
   static readonly layerNoDeps: Layer.Layer<Identity, never, IdentityRepo | Passwords | Crypto.Crypto> = Layer.effect(
     Identity,
     Effect.gen(function* () {
@@ -175,6 +180,23 @@ export class Identity extends Context.Service<
         return dayOf(now, clock)
       })
 
+      const schedules = Effect.gen(function* () {
+        const users = yield* repo.listUsers.pipe(Effect.orDie)
+
+        return yield* Effect.forEach(users, (user) =>
+          DateTime.zoneMakeNamedEffect(user.preferences.timeZone).pipe(
+            Effect.orDie,
+            Effect.map((timeZone) => ({
+              userId: user.id,
+              schedule: {
+                clock: { timeZone, cutoffHour: user.preferences.dayCutoffHour },
+                reminders: user.preferences.reminders
+              }
+            }))
+          )
+        )
+      }).pipe(Effect.withSpan("Identity.schedules"))
+
       const issueApiToken = Effect.fn("Identity.issueApiToken")(
         function* (userId: UserId, name: ApiTokenName) {
           const secret = yield* Secrets.generate
@@ -210,6 +232,7 @@ export class Identity extends Context.Service<
         updatePreferences,
         dayClock,
         today,
+        schedules,
         issueApiToken,
         listApiTokens,
         revokeApiToken

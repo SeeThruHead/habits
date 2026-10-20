@@ -91,6 +91,9 @@ export const PreferencesPatch = Schema.Struct({
 
 export type PreferencesPatch = typeof PreferencesPatch.Type
 
+export const changesReminders = (patch: PreferencesPatch): boolean =>
+  ["reminders", "timeZone", "dayCutoffHour"].some((key) => key in patch)
+
 export const applyPatch = (preferences: Preferences, patch: PreferencesPatch): Preferences => ({
   ...preferences,
   ...patch

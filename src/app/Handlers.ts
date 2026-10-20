@@ -11,7 +11,7 @@ import {
 } from "../features/habits/handlers.ts"
 import { getCounts, logHabit, undoEntry, undoLast } from "../features/log/handlers.ts"
 import { disablePush, enablePush, getPushKey, sendTestNotification } from "../features/notifications/handlers.ts"
-import { getProgress } from "../features/progress/handlers.ts"
+import { getProgress, sendReminder } from "../features/progress/handlers.ts"
 import * as Transport from "../framework/Transport.ts"
 import { Api } from "./Api.ts"
 import { Tools } from "./Tools.ts"
@@ -39,7 +39,8 @@ export const RpcHandlers = Api.toLayer({
   GetPushKey: getPushKey.run,
   EnablePush: enablePush.run,
   DisablePush: disablePush.run,
-  SendTestNotification: sendTestNotification.run
+  SendTestNotification: sendTestNotification.run,
+  SendReminder: sendReminder.run
 })
 
 export const ToolHandlers = Tools.toLayer(
@@ -61,6 +62,7 @@ export const ToolHandlers = Tools.toLayer(
     CreateBoard: Transport.tool(createBoard),
     SaveBoard: Transport.tool(saveBoard),
     DeleteBoard: Transport.tool(deleteBoard),
-    SendTestNotification: Transport.tool(sendTestNotification)
+    SendTestNotification: Transport.tool(sendTestNotification),
+    SendReminder: Transport.tool(sendReminder)
   })
 )

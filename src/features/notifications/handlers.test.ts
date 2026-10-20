@@ -172,4 +172,9 @@ describe("notifications handlers", () => {
       assert.isTrue(Exit.hasDies(exit))
     }).pipe(Effect.provide(TestServices))
   )
+
+  it("a notice is trimmed to fit, and is never left without a title", () => {
+    assert.strictEqual(Notifications.notice("  ", "x").title, "habits")
+    assert.lengthOf(Notifications.notice("Still to do today", "a".repeat(300)).body, 240)
+  })
 })

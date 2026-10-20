@@ -24,5 +24,18 @@ export const migrations = {
         created_at TEXT NOT NULL
       )
     `
+  }),
+  "2026102011_notifications_reminders_sent": Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    yield* sql`
+      CREATE TABLE notifications_reminders_sent (
+        user_id TEXT NOT NULL,
+        slot TEXT NOT NULL,
+        day TEXT NOT NULL,
+        sent_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, slot, day)
+      )
+    `
   })
 }

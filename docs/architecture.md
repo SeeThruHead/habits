@@ -88,7 +88,9 @@ Anything that leaves the building after an action, today only Web Push, is writt
 
 Web Push needs no third-party service. On first start the server makes a P-256 key pair and keeps it in `notifications_vapid`. A browser asks `GetPushKey` for the public half, subscribes through its own push service (Apple, Google, Mozilla) and hands the subscription to `EnablePush`, which stores it in `notifications_devices`. Sending encrypts the payload (RFC 8291, `aes128gcm`), signs a VAPID token (RFC 8292) and posts to the device's endpoint. A 404 or 410 means the browser dropped the subscription, so the device row goes. `public/sw.js` is the service worker: it shows each push and opens the app when one is tapped, and does nothing else. On an iPhone this only works from the Home Screen app, after a tap on "Turn on" in Settings.
 
-Planned (hab-0jc9): the worker drops its fixed 30-second fallback and sleeps until it is woken or the earliest retry is due, and rolls up pushes per device for 5 seconds. Reminders get one scheduler fiber that loads reminder times on boot, is woken when preferences change, sleeps until the next reminder, and then runs a `SendDueReminders` action that writes outbox rows and records which reminders went out, so a restart neither repeats nor skips one.
+The outbox worker has no fixed poll: it sleeps until a handler wakes it or the earliest retry is due.
+
+Reminders (`app/Reminders.ts`) are one fiber that sleeps until the next reminder. Each time it wakes it reads every user's reminder times, time zone and day cutoff (`Identity.schedules`), works out the next reminder (`identity/ReminderTimes.ts`, pure), and sleeps until then or until it is woken. Saving reminder times, the time zone or the day's end writes an `identity.reminders-changed` outbox row, and delivering that row wakes the fiber, so a change that is rolled back wakes nothing. At a reminder's time the fiber runs the `SendReminder` action as that user with `onlyOnce`: it records the reminder in `notifications_reminders_sent` (user, time of day, day) and, the first time only, sends one notification per device naming the habits still to do by then (habits for that time of day or earlier, and any-time habits). On boot the fiber starts an hour back, so a reminder missed while the server was down goes out late if it is less than an hour late, and the record stops a restart from sending one twice. Agents can call `SendReminder` too.
 
 ## The client
 
@@ -131,4 +133,3 @@ Tests are `@effect/vitest` against a real in-memory SQLite with `TestClock` and 
 - Offline logging (IndexedDB and a sync RPC). Taps need a connection today.
 - Habit rules that change over time with an effective-from day. A habit has its current settings and an audit trail.
 - Apple Health import.
-- Reminders (hab-0jc9, designed above).

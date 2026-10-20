@@ -55,6 +55,7 @@ export class IdentityRepo extends Context.Service<
     insertUser(user: User, now: DateTime.Utc): Effect.Effect<void, IdentityRepoError>
     findUserBySubject(subject: Subject): Effect.Effect<Option.Option<User>, IdentityRepoError>
     findUser(id: UserId): Effect.Effect<Option.Option<User>, IdentityRepoError>
+    readonly listUsers: Effect.Effect<ReadonlyArray<User>, IdentityRepoError>
     savePreferences(id: UserId, preferences: Preferences): Effect.Effect<void, IdentityRepoError>
     insertPassword(entry: {
       readonly userId: UserId
@@ -105,6 +106,12 @@ export class IdentityRepo extends Context.Service<
         Request: UserId,
         Result: UserRow,
         execute: (id) => sql`SELECT * FROM identity_users WHERE id = ${id}`
+      })
+
+      const allUsers = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: UserRow,
+        execute: () => sql`SELECT * FROM identity_users ORDER BY created_at, id`
       })
 
       const passwordByUsername = SqlSchema.findOneOption({
@@ -166,6 +173,12 @@ export class IdentityRepo extends Context.Service<
       const findUser = Effect.fn("IdentityRepo.findUser")(function* (id: UserId) {
         return Option.map(yield* userById(id), toUser)
       }, repoError)
+
+      const listUsers = allUsers(undefined).pipe(
+        Effect.map((rows) => rows.map(toUser)),
+        repoError,
+        Effect.withSpan("IdentityRepo.listUsers")
+      )
 
       const savePreferences = Effect.fn("IdentityRepo.savePreferences")(function* (
         id: UserId,
@@ -269,6 +282,7 @@ export class IdentityRepo extends Context.Service<
         insertUser,
         findUserBySubject,
         findUser,
+        listUsers,
         savePreferences,
         insertPassword,
         findPassword,

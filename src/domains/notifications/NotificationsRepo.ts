@@ -1,5 +1,6 @@
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
+import type { Day } from "../../kernel/Day.ts"
 import { PushDeviceId, UserId } from "../../kernel/Ids.ts"
 import { PushEndpoint, PushKey, VapidPublicKey } from "./Push.ts"
 import type { PushDevice, PushSubscription } from "./Push.ts"
@@ -39,6 +40,12 @@ export class NotificationsRepo extends Context.Service<
     findDevice(id: PushDeviceId): Effect.Effect<Option.Option<PushDevice>, NotificationsRepoError>
     removeEndpoint(userId: UserId, endpoint: PushEndpoint): Effect.Effect<void, NotificationsRepoError>
     removeDevice(id: PushDeviceId): Effect.Effect<void, NotificationsRepoError>
+    markReminderSent(entry: {
+      readonly userId: UserId
+      readonly slot: string
+      readonly day: Day
+      readonly now: DateTime.Utc
+    }): Effect.Effect<boolean, NotificationsRepoError>
   }
 >()("habits/domains/notifications/NotificationsRepo") {
   static readonly layer: Layer.Layer<NotificationsRepo, never, SqlClient.SqlClient> = Layer.effect(
@@ -116,6 +123,22 @@ export class NotificationsRepo extends Context.Service<
         yield* sql`DELETE FROM notifications_devices WHERE id = ${id}`
       }, repoError)
 
+      const markReminderSent = Effect.fn("NotificationsRepo.markReminderSent")(function* (entry: {
+        readonly userId: UserId
+        readonly slot: string
+        readonly day: Day
+        readonly now: DateTime.Utc
+      }) {
+        const rows = yield* sql<{ readonly day: string }>`
+          INSERT INTO notifications_reminders_sent (user_id, slot, day, sent_at)
+          VALUES (${entry.userId}, ${entry.slot}, ${entry.day}, ${DateTime.formatIso(entry.now)})
+          ON CONFLICT (user_id, slot, day) DO NOTHING
+          RETURNING day
+        `
+
+        return rows.length > 0
+      }, repoError)
+
       return NotificationsRepo.of({
         findKeys,
         insertKeys,
@@ -123,7 +146,8 @@ export class NotificationsRepo extends Context.Service<
         devicesOf,
         findDevice,
         removeEndpoint,
-        removeDevice
+        removeDevice,
+        markReminderSent
       })
     })
   )

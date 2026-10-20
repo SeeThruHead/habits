@@ -1,5 +1,7 @@
 import { Effect } from "effect"
 import { Identity } from "../../domains/identity/Identity.ts"
+import { changesReminders } from "../../domains/identity/Preferences.ts"
+import { Outbox } from "../../framework/Outbox.ts"
 import * as Handler from "../../framework/Handler.ts"
 import { Actor } from "../../kernel/Actor.ts"
 import { CreateApiToken, GetProfile, RevokeApiToken, UpdatePreferences } from "./contract.ts"
@@ -23,8 +25,12 @@ export const updatePreferences = Handler.make(
   Effect.fnUntraced(function* (patch) {
     const actor = yield* Actor
     const identity = yield* Identity
+    const outbox = yield* Outbox
 
-    return yield* identity.updatePreferences(actor.userId, patch)
+    const preferences = yield* identity.updatePreferences(actor.userId, patch)
+    if (changesReminders(patch)) yield* outbox.enqueue(Identity.remindersChanged, { userId: actor.userId })
+
+    return preferences
   })
 )
 
