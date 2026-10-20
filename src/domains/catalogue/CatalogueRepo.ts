@@ -1,10 +1,26 @@
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect"
-import { SqlClient, SqlError, SqlSchema } from "effect/sql"
+import { Stores } from "../../framework/Stores.ts"
+import { LiveError, commit, read, storeOf } from "../../framework/Live.ts"
 import { Day } from "../../kernel/Day.ts"
-import { AuditId, CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
+import { CategoryId, HabitId } from "../../kernel/Ids.ts"
+import type { AuditId, UserId } from "../../kernel/Ids.ts"
 import { Category, CategoryName } from "./Category.ts"
-import { Change } from "./Change.ts"
-import { Habit, HabitKind, HabitName, Measure, PerWeek, RestDays, Slot, Target, Unit, Weight } from "./Habit.ts"
+import type { Change } from "./Change.ts"
+import { events } from "./Events.ts"
+import type { Habit } from "./Habit.ts"
+import {
+  changes,
+  configOf,
+  HabitKind,
+  HabitName,
+  Measure,
+  PerWeek,
+  RestDays,
+  Slot,
+  Target,
+  Unit,
+  Weight
+} from "./Habit.ts"
 import { Hue } from "./Hue.ts"
 
 export class CatalogueRepoError extends Schema.TaggedError<CatalogueRepoError, { readonly brand: unique symbol }>()(
@@ -12,7 +28,7 @@ export class CatalogueRepoError extends Schema.TaggedError<CatalogueRepoError, {
   { cause: Schema.Defect() }
 ) {}
 
-const repoError = Effect.mapError((cause: SqlError.SqlError | Schema.SchemaError) => new CatalogueRepoError({ cause }))
+const repoError = Effect.mapError((cause: LiveError) => new CatalogueRepoError({ cause }))
 
 const CategoryRow = Schema.Struct({ id: CategoryId, name: CategoryName, hue: Hue })
 
@@ -56,6 +72,25 @@ const toHabit = (row: typeof HabitRow.Type): Habit => ({
 
 const iso = DateTime.formatIso
 
+const Categories = Schema.Array(CategoryRow)
+
+const Habits = Schema.Array(HabitRow)
+
+const categoriesWhere = (userId: UserId, where: string, bind: { readonly [key: string]: string }) =>
+  Effect.flatMap(storeOf(userId), (store) =>
+    read(
+      store,
+      `SELECT id, name, hue FROM catalogue_categories WHERE archived_at IS NULL ${where} ORDER BY created_at, rowid`,
+      bind,
+      Categories
+    )
+  )
+
+const habitsWhere = (userId: UserId, where: string, bind: { readonly [key: string]: string | number }) =>
+  Effect.flatMap(storeOf(userId), (store) =>
+    read(store, `SELECT * FROM catalogue_habits WHERE 1 = 1 ${where} ORDER BY created_at, rowid`, bind, Habits)
+  ).pipe(Effect.map((rows) => rows.map(toHabit)))
+
 export class CatalogueRepo extends Context.Service<
   CatalogueRepo,
   {
@@ -77,121 +112,105 @@ export class CatalogueRepo extends Context.Service<
     }): Effect.Effect<void, CatalogueRepoError>
   }
 >()("habits/domains/catalogue/CatalogueRepo") {
-  static readonly layer: Layer.Layer<CatalogueRepo, never, SqlClient.SqlClient> = Layer.effect(
+  static readonly layer: Layer.Layer<CatalogueRepo, never, Stores> = Layer.effect(
     CatalogueRepo,
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
+      const context = yield* Effect.context<Stores>()
 
-      const categoryById = SqlSchema.findOneOption({
-        Request: Schema.Struct({ userId: UserId, id: CategoryId }),
-        Result: CategoryRow,
-        execute: ({ userId, id }) =>
-          sql`SELECT id, name, hue FROM catalogue_categories WHERE user_id = ${userId} AND id = ${id} AND archived_at IS NULL`
-      })
+      const insertCategory = Effect.fn("CatalogueRepo.insertCategory")(
+        function* (userId: UserId, category: Category, now: DateTime.Utc) {
+          const store = yield* storeOf(userId)
 
-      const categoriesOf = SqlSchema.findAll({
-        Request: UserId,
-        Result: CategoryRow,
-        execute: (userId) =>
-          sql`SELECT id, name, hue FROM catalogue_categories WHERE user_id = ${userId} AND archived_at IS NULL ORDER BY created_at, rowid`
-      })
+          yield* commit(store, events.categoryCreated({ category, createdAt: iso(now) }))
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const habitById = SqlSchema.findOneOption({
-        Request: Schema.Struct({ userId: UserId, id: HabitId }),
-        Result: HabitRow,
-        execute: ({ userId, id }) =>
-          sql`SELECT * FROM catalogue_habits WHERE user_id = ${userId} AND id = ${id} AND archived_at IS NULL`
-      })
+      const updateCategory = Effect.fn("CatalogueRepo.updateCategory")(
+        function* (userId: UserId, category: Category) {
+          const store = yield* storeOf(userId)
 
-      const habitsOf = SqlSchema.findAll({
-        Request: Schema.Struct({ userId: UserId, includeArchived: Schema.Boolean }),
-        Result: HabitRow,
-        execute: ({ userId, includeArchived }) =>
-          sql`SELECT * FROM catalogue_habits WHERE user_id = ${userId} AND (${includeArchived ? 1 : 0} = 1 OR archived_at IS NULL) ORDER BY created_at, rowid`
-      })
+          yield* commit(store, events.categoryUpdated({ category }))
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const insertCategory = Effect.fn("CatalogueRepo.insertCategory")(function* (
-        userId: UserId,
-        category: Category,
-        now: DateTime.Utc
-      ) {
-        yield* sql`
-          INSERT INTO catalogue_categories (id, user_id, name, hue, created_at)
-          VALUES (${category.id}, ${userId}, ${category.name}, ${category.hue}, ${iso(now)})
-        `
-      }, repoError)
+      const findCategory = Effect.fn("CatalogueRepo.findCategory")(
+        function* (userId: UserId, id: CategoryId) {
+          return Option.fromNullishOr((yield* categoriesWhere(userId, "AND id = $id", { id }))[0])
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const updateCategory = Effect.fn("CatalogueRepo.updateCategory")(function* (userId: UserId, category: Category) {
-        yield* sql`
-          UPDATE catalogue_categories SET name = ${category.name}, hue = ${category.hue}
-          WHERE user_id = ${userId} AND id = ${category.id}
-        `
-      }, repoError)
+      const listCategories = Effect.fn("CatalogueRepo.listCategories")(
+        function* (userId: UserId) {
+          return yield* categoriesWhere(userId, "", {})
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const findCategory = Effect.fn("CatalogueRepo.findCategory")(function* (userId: UserId, id: CategoryId) {
-        return yield* categoryById({ userId, id })
-      }, repoError)
+      const insertHabit = Effect.fn("CatalogueRepo.insertHabit")(
+        function* (userId: UserId, habit: Habit, now: DateTime.Utc) {
+          const store = yield* storeOf(userId)
 
-      const listCategories = Effect.fn("CatalogueRepo.listCategories")(function* (userId: UserId) {
-        return yield* categoriesOf(userId)
-      }, repoError)
+          yield* commit(store, events.habitCreated({ habit, createdAt: iso(now) }))
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const insertHabit = Effect.fn("CatalogueRepo.insertHabit")(function* (
-        userId: UserId,
-        habit: Habit,
-        now: DateTime.Utc
-      ) {
-        yield* sql`
-          INSERT INTO catalogue_habits
-            (id, user_id, category_id, name, kind, measure, target, unit, per_week, rest_days, slot, weight, streak, make_up, hue, tracked_since, created_at)
-          VALUES
-            (${habit.id}, ${userId}, ${habit.categoryId}, ${habit.name}, ${habit.kind}, ${habit.measure}, ${habit.target},
-             ${habit.unit}, ${habit.perWeek}, ${habit.restDays}, ${habit.slot}, ${habit.weight}, ${habit.streak ? 1 : 0},
-             ${habit.makeUp ? 1 : 0}, ${habit.hue}, ${habit.trackedSince}, ${iso(now)})
-        `
-      }, repoError)
+      const findHabit = Effect.fn("CatalogueRepo.findHabit")(
+        function* (userId: UserId, id: HabitId) {
+          return Option.fromNullishOr((yield* habitsWhere(userId, "AND id = $id AND archived_at IS NULL", { id }))[0])
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const updateHabit = Effect.fn("CatalogueRepo.updateHabit")(function* (userId: UserId, habit: Habit) {
-        yield* sql`
-          UPDATE catalogue_habits SET
-            category_id = ${habit.categoryId}, name = ${habit.name}, kind = ${habit.kind}, measure = ${habit.measure},
-            target = ${habit.target}, unit = ${habit.unit}, per_week = ${habit.perWeek}, rest_days = ${habit.restDays},
-            slot = ${habit.slot}, weight = ${habit.weight}, streak = ${habit.streak ? 1 : 0}, hue = ${habit.hue},
-            make_up = ${habit.makeUp ? 1 : 0}, tracked_since = ${habit.trackedSince}
-          WHERE user_id = ${userId} AND id = ${habit.id}
-        `
-      }, repoError)
+      const updateHabit = Effect.fn("CatalogueRepo.updateHabit")(
+        function* (userId: UserId, habit: Habit) {
+          const store = yield* storeOf(userId)
+          const before = (yield* habitsWhere(userId, "AND id = $id", { id: habit.id }))[0]
+          if (before === undefined) return
+          const patch = changes(configOf(before), configOf(habit))
 
-      const archiveHabit = Effect.fn("CatalogueRepo.archiveHabit")(function* (
-        userId: UserId,
-        id: HabitId,
-        now: DateTime.Utc
-      ) {
-        yield* sql`UPDATE catalogue_habits SET archived_at = ${iso(now)} WHERE user_id = ${userId} AND id = ${id} AND archived_at IS NULL`
-      }, repoError)
+          yield* commit(store, events.habitUpdated({ habitId: habit.id, patch }))
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const findHabit = Effect.fn("CatalogueRepo.findHabit")(function* (userId: UserId, id: HabitId) {
-        return Option.map(yield* habitById({ userId, id }), toHabit)
-      }, repoError)
+      const archiveHabit = Effect.fn("CatalogueRepo.archiveHabit")(
+        function* (userId: UserId, id: HabitId, now: DateTime.Utc) {
+          const store = yield* storeOf(userId)
 
-      const listHabits = Effect.fn("CatalogueRepo.listHabits")(function* (userId: UserId, includeArchived: boolean) {
-        return (yield* habitsOf({ userId, includeArchived })).map(toHabit)
-      }, repoError)
+          yield* commit(store, events.habitArchived({ habitId: id, archivedAt: iso(now) }))
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
 
-      const insertAudit = Effect.fn("CatalogueRepo.insertAudit")(function* (entry: {
+      const listHabits = Effect.fn("CatalogueRepo.listHabits")(
+        function* (userId: UserId, includeArchived: boolean) {
+          return yield* habitsWhere(userId, includeArchived ? "" : "AND archived_at IS NULL", {})
+        },
+        repoError,
+        Effect.provideContext(context)
+      )
+
+      const insertAudit = Effect.fn("CatalogueRepo.insertAudit")(function* (_entry: {
         readonly id: AuditId
         readonly userId: UserId
         readonly subjectId: string
         readonly change: Change
         readonly now: DateTime.Utc
       }) {
-        const change = yield* Schema.encodeEffect(Schema.fromJsonString(Change))(entry.change)
-
-        yield* sql`
-          INSERT INTO catalogue_audit (id, user_id, subject_id, change, recorded_at)
-          VALUES (${entry.id}, ${entry.userId}, ${entry.subjectId}, ${change}, ${iso(entry.now)})
-        `
-      }, repoError)
+        yield* Effect.void
+      })
 
       return CatalogueRepo.of({
         insertCategory,

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Exit, Layer } from "effect"
-import { atNow, breakTable, Infrastructure } from "../../../test/support.ts"
+import { atNow, Infrastructure, breakStoreTable } from "../../../test/support.ts"
 import { BoardId, UserId } from "../../kernel/Ids.ts"
 import { Dashboards } from "./Dashboards.ts"
 import { BoardName, TileKey, TileRef, defaultLayouts } from "./Board.ts"
@@ -69,7 +69,7 @@ describe("Dashboards", () => {
     Effect.gen(function* () {
       yield* atNow
       const dashboards = yield* Dashboards
-      yield* breakTable("dashboards_boards")
+      yield* breakStoreTable(userId, "dashboards_boards")
 
       assert.isTrue(Exit.hasDies(yield* dashboards.list(userId).pipe(Effect.exit)))
     }).pipe(Effect.provide(TestLayer))

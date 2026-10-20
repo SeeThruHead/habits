@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { DateTime, Effect, Exit, Layer } from "effect"
-import { atNow, breakTable, Infrastructure, now } from "../../../test/support.ts"
+import { atNow, Infrastructure, now, breakStoreTable } from "../../../test/support.ts"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId, UserId } from "../../kernel/Ids.ts"
 import { newId } from "../../kernel/NewId.ts"
@@ -167,7 +167,7 @@ describe("Tracking", () => {
   it.effect("repository failures surface as defects", () =>
     Effect.gen(function* () {
       yield* atNow
-      yield* breakTable("tracking_entries")
+      yield* breakStoreTable(userId, "tracking_entries")
 
       assert.isTrue(Exit.hasDies(yield* done(gym, today).pipe(Effect.exit)))
     }).pipe(Effect.provide(TestLayer))

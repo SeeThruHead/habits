@@ -7,6 +7,7 @@ import { Catalogue } from "../domains/catalogue/Catalogue.ts"
 import { CategoryName } from "../domains/catalogue/Category.ts"
 import { Identity } from "../domains/identity/Identity.ts"
 import { Actor } from "../kernel/Actor.ts"
+import type { UserId } from "../kernel/Ids.ts"
 import * as Action from "./Action.ts"
 import * as Handler from "./Handler.ts"
 import { defineTopic, deliverer, Outbox } from "./Outbox.ts"
@@ -74,7 +75,13 @@ const actionSpan = Effect.gen(function* () {
   return Object.fromEntries(span.value.attributes)
 })
 
-const count = Effect.fnUntraced(function* (table: "catalogue_categories" | "framework_outbox") {
+const categories = Effect.fnUntraced(function* (userId: UserId) {
+  const catalogue = yield* Catalogue
+
+  return (yield* catalogue.listCategories(userId)).length
+})
+
+const count = Effect.fnUntraced(function* (table: "framework_outbox") {
   const sql = yield* SqlClient.SqlClient
   const rows = yield* sql<{ readonly n: number }>`SELECT count(*) AS n FROM ${sql(table)}`
 
@@ -122,7 +129,7 @@ describe("Handler.make", () => {
         .pipe(asActor(actor), Effect.flip)
 
       assert.strictEqual(error._tag, "ProbeFailed")
-      assert.strictEqual(yield* count("catalogue_categories"), 0)
+      assert.strictEqual(yield* categories(actor.userId), 0)
       assert.strictEqual(yield* count("framework_outbox"), 0)
     }).pipe(Effect.provide(TestLayer))
   )
@@ -136,7 +143,7 @@ describe("Handler.make", () => {
 
       yield* probe.run({ name: CategoryName.make("Fitness"), fail: false }).pipe(asActor(actor))
 
-      assert.strictEqual(yield* count("catalogue_categories"), 1)
+      assert.strictEqual(yield* categories(actor.userId), 1)
       assert.deepStrictEqual(yield* Ref.get(delivered), [])
       assert.strictEqual(yield* outbox.deliverDue, 1)
       assert.deepStrictEqual(yield* Ref.get(delivered), ["Fitness"])
@@ -155,7 +162,7 @@ describe("Handler.make", () => {
         .pipe(asActor(actor), Effect.exit)
 
       assert.isTrue(Exit.hasDies(exit))
-      assert.strictEqual(yield* count("catalogue_categories"), 0)
+      assert.strictEqual(yield* categories(actor.userId), 0)
     }).pipe(Effect.provide(TestLayer))
   )
 

@@ -5,6 +5,7 @@ import { Identity } from "../../domains/identity/Identity.ts"
 import { Tracking } from "../../domains/tracking/Tracking.ts"
 import type * as Action from "../../framework/Action.ts"
 import * as Handler from "../../framework/Handler.ts"
+import { afterSuccess } from "../../framework/Live.ts"
 import { Actor } from "../../kernel/Actor.ts"
 import { addDays, earliest } from "../../kernel/Day.ts"
 import { GetCounts, LogHabit, SyncEntries, UndoEntry, UndoLast } from "./contract.ts"
@@ -96,7 +97,7 @@ const outcome = <E extends { readonly _tag: string }, R>(entry: PendingEntry, at
   )
 
 const applied = (entry: PendingEntry) =>
-  entry._tag === "Log" ? outcome(entry, logTap(entry)) : outcome(entry, undoLastTap(entry))
+  afterSuccess(entry._tag === "Log" ? outcome(entry, logTap(entry)) : outcome(entry, undoLastTap(entry)))
 
 export const syncEntries = Handler.make(
   SyncEntries,

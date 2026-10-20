@@ -1,7 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Day } from "../../kernel/Day.ts"
 import { Effect, Exit, Layer } from "effect"
-import { atNow, breakTable, givenCategory, givenHabit, Infrastructure, rowCount } from "../../../test/support.ts"
+import {
+  atNow,
+  givenCategory,
+  givenHabit,
+  Infrastructure,
+  breakStoreTable,
+  loggedEvents
+} from "../../../test/support.ts"
 import { CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
 import { Catalogue } from "./Catalogue.ts"
 import { CategoryName } from "./Category.ts"
@@ -37,7 +44,7 @@ describe("Catalogue", () => {
         ]
       )
       assert.strictEqual(renamed.id, fitness.id)
-      assert.strictEqual(yield* rowCount("catalogue_audit"), 3)
+      assert.strictEqual(yield* loggedEvents(userId, 3), 3)
     }).pipe(Effect.provide(TestLayer))
   )
 
@@ -193,7 +200,7 @@ describe("Catalogue", () => {
     Effect.gen(function* () {
       yield* atNow
       const catalogue = yield* Catalogue
-      yield* breakTable("catalogue_categories")
+      yield* breakStoreTable(userId, "catalogue_categories")
 
       assert.isTrue(Exit.hasDies(yield* catalogue.listCategories(userId).pipe(Effect.exit)))
     }).pipe(Effect.provide(TestLayer))

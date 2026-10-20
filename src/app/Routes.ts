@@ -14,6 +14,11 @@ import { Oidc } from "../framework/Oidc.ts"
 import type { OidcConfig } from "../framework/Oidc.ts"
 import { deliverer, Outbox } from "../framework/Outbox.ts"
 import { OutboxRepo } from "../framework/OutboxRepo.ts"
+import { EventLog } from "../framework/EventLog.ts"
+import { EventLogRepo } from "../framework/EventLogRepo.ts"
+import * as ServerStores from "../framework/ServerStores.ts"
+import { schema } from "./LiveSchema.ts"
+import * as SyncRoutes from "./SyncRoutes.ts"
 import * as AccountRoutes from "./AccountRoutes.ts"
 import * as HttpTracing from "./HttpTracing.ts"
 import { Api } from "./Api.ts"
@@ -45,6 +50,11 @@ const Mcp = McpServer.toolkit(Tools).pipe(
 
 const Health = HttpRouter.add("GET", "/healthz", HttpServerResponse.text("ok"))
 
+export const Live = ServerStores.layer(schema).pipe(
+  Layer.provideMerge(EventLog.layer),
+  Layer.provide(EventLogRepo.layer)
+)
+
 const Domains = Layer.mergeAll(
   ReminderSignal.layer,
   Catalogue.layer,
@@ -53,7 +63,7 @@ const Domains = Layer.mergeAll(
   Notifications.layer,
   Identity.layerNoDeps,
   Identity.actorResolverNoDeps
-).pipe(Layer.provide(IdentityRepo.layer))
+).pipe(Layer.provide(IdentityRepo.layer), Layer.provideMerge(Live))
 
 const Framework = Layer.unwrap(
   Effect.gen(function* () {
@@ -105,7 +115,7 @@ const Telemetry = (options: Options) =>
   )
 
 const Endpoints = (options: Options) =>
-  Layer.mergeAll(Rpc, Mcp, Health, Login(options), Telemetry(options), Client(options.clientRoot))
+  Layer.mergeAll(Rpc, SyncRoutes.layer, Mcp, Health, Login(options), Telemetry(options), Client(options.clientRoot))
 
 export const RoutesWith = (options: Options) => Endpoints(options).pipe(Layer.provide(Services))
 

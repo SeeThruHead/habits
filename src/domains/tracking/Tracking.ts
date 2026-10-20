@@ -60,10 +60,10 @@ export class Tracking extends Context.Service<
     Effect.gen(function* () {
       const repo = yield* TrackingRepo
 
-      const store = Effect.fnUntraced(function* (userId: UserId, entry: Entry) {
+      const store = Effect.fnUntraced(function* (userId: UserId, entry: Entry, limit: number | null = null) {
         const now = yield* DateTime.now
 
-        return yield* repo.insertEntry(userId, entry, now)
+        return yield* repo.insertEntry(userId, entry, now, limit)
       }, Effect.orDie)
 
       const recordDone = Effect.fn("Tracking.recordDone")(function* (userId: UserId, input: Done) {
@@ -75,15 +75,19 @@ export class Tracking extends Context.Service<
         if (!canLog(count, input.limit))
           return yield* new DayFull({ habitId: input.habitId, forDay: input.forDay, limit: input.limit })
 
-        return yield* store(userId, {
-          id: input.entryId,
-          habitId: input.habitId,
-          kind: "done",
-          forDay: input.forDay,
-          occurredAt: input.occurredAt,
-          deviceId: input.deviceId,
-          retracts: null
-        })
+        return yield* store(
+          userId,
+          {
+            id: input.entryId,
+            habitId: input.habitId,
+            kind: "done",
+            forDay: input.forDay,
+            occurredAt: input.occurredAt,
+            deviceId: input.deviceId,
+            retracts: null
+          },
+          input.limit
+        )
       })
 
       const retract = Effect.fn("Tracking.retract")(function* (userId: UserId, input: Retraction) {

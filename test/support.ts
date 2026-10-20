@@ -6,7 +6,7 @@ import type { HttpClientRequest } from "effect/http"
 import { TestClock, TestCrypto } from "effect/testing"
 import { SqlClient } from "effect/sql"
 import { migrations } from "../src/app/migrations.ts"
-import { Services } from "../src/app/Routes.ts"
+import { Live, Services } from "../src/app/Routes.ts"
 import { Catalogue } from "../src/domains/catalogue/Catalogue.ts"
 import { CategoryName } from "../src/domains/catalogue/Category.ts"
 import { HabitName, withDefaults } from "../src/domains/catalogue/Habit.ts"
@@ -16,6 +16,7 @@ import type { Hue } from "../src/domains/catalogue/Hue.ts"
 import { Identity } from "../src/domains/identity/Identity.ts"
 import { DisplayName, Password, Subject, Username } from "../src/domains/identity/Account.ts"
 import * as Database from "../src/framework/Database.ts"
+import { Stores } from "../src/framework/Stores.ts"
 import { Actor } from "../src/kernel/Actor.ts"
 import { Day } from "../src/kernel/Day.ts"
 import { PushEndpoint, PushKey } from "../src/domains/notifications/Push.ts"
@@ -73,8 +74,10 @@ export class PushService extends Context.Service<
   )
 }
 
+const Storage = Live.pipe(Layer.provideMerge(Database.layer({ filename: ":memory:", migrations })))
+
 export const Infrastructure = Layer.mergeAll(
-  Database.layer({ filename: ":memory:", migrations }),
+  Storage,
   Crypto,
   PushService.client.pipe(Layer.provideMerge(PushService.layer))
 )
@@ -173,3 +176,30 @@ export const aBrowser = Effect.promise(async () => {
 
 export const browserAt = (endpoint: string) =>
   Effect.map(aBrowser, (browser) => ({ ...browser.subscription, endpoint: PushEndpoint.make(endpoint) }))
+
+const eventCount = Effect.fnUntraced(function* (userId: UserId) {
+  const sql = yield* SqlClient.SqlClient
+  const rows = yield* sql<{ readonly n: number }>`SELECT count(*) AS n FROM framework_events WHERE store_id = ${userId}`
+
+  return rows[0]?.n ?? 0
+})
+
+export const loggedEvents = (userId: UserId, expected: number) =>
+  Effect.gen(function* () {
+    yield* TestClock.adjust("50 millis")
+    yield* Effect.yieldNow
+    const found = yield* eventCount(userId)
+    if (found < expected) return yield* Effect.fail(found)
+
+    return found
+  }).pipe(
+    Effect.retry({ times: 40 }),
+    Effect.catch((found) => Effect.succeed(found))
+  )
+
+export const breakStoreTable = Effect.fnUntraced(function* (userId: UserId, table: string) {
+  const stores = yield* Stores
+  const store = yield* stores.forUser(userId)
+
+  store.query({ query: `DROP TABLE ${table}`, bindValues: {} })
+})

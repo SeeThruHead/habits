@@ -3,6 +3,7 @@ import { SqlClient, SqlError } from "effect/sql"
 import { Actor } from "../kernel/Actor.ts"
 import type * as Action from "./Action.ts"
 import { attributesOf } from "./ActionSpan.ts"
+import { afterSuccess } from "./Live.ts"
 import { Outbox } from "./Outbox.ts"
 
 export type Handler<A extends Action.Definition, R> = {
@@ -26,7 +27,7 @@ export const make = <A extends Action.Definition, R>(
   run: Effect.fn(action.name)(
     function* (input: Action.Input<A>) {
       const outbox = yield* Outbox
-      const result = yield* transaction(body(input))
+      const result = yield* afterSuccess(transaction(body(input)))
 
       yield* action.kind === "command" ? outbox.wake : Effect.void
 
