@@ -11,6 +11,7 @@ import type { ApiClient, AuthClient } from "../api/ApiClient.ts"
 import type { AppVersion } from "../api/AppVersion.ts"
 import type { BrowserPush } from "../api/BrowserPush.ts"
 import { adjust, countOn } from "../../domains/tracking/DayCount.ts"
+import * as Log from "../../domains/tracking/Log.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
 import * as Habits from "../pages/habits/update.ts"
@@ -52,14 +53,14 @@ const limitOf = (session: Ready, habitId: HabitId): number => {
   return habit === undefined ? 0 : dailyLimit(habit)
 }
 
-const slipped = (session: Ready, habitId: HabitId): boolean =>
-  countOn(session.data.counts.counts, habitId, session.data.counts.today) > 0
+const heldOnAvoided = (session: Ready, habitId: HabitId): Log.Press =>
+  Log.holdOnAvoided(countOn(session.data.counts.counts, habitId, session.data.counts.today))
 
-const tapped = (session: Ready, habitId: HabitId, undo: boolean): Step => {
+const tapped = (session: Ready, habitId: HabitId, press: Log.Press): Step => {
   const today = session.data.counts.today
   const current = countOn(session.data.counts.counts, habitId, today)
-  if (undo && current === 0) return { session }
-  if (!undo && current >= limitOf(session, habitId)) return { session }
+  if (!Log.allows(press, current, limitOf(session, habitId))) return { session }
+  const undo = press === "undo"
 
   return {
     session: withData(session, (data) => ({
@@ -95,9 +96,9 @@ const today = (session: Ready, message: Today.Message): Step => {
   if (next.outMessage === undefined) return { session: base, commands }
 
   return Today.OutMessage.match<Step>(next.outMessage, {
-    Logged: ({ id }) => withCommands(tapped(base, id, false), commands),
-    Undone: ({ id }) => withCommands(tapped(base, id, true), commands),
-    Slipped: ({ id }) => withCommands(tapped(base, id, slipped(base, id)), commands),
+    Logged: ({ id }) => withCommands(tapped(base, id, "log"), commands),
+    Undone: ({ id }) => withCommands(tapped(base, id, "undo"), commands),
+    Slipped: ({ id }) => withCommands(tapped(base, id, heldOnAvoided(base, id)), commands),
     AddHabit: () => ({
       session: {
         ...base,
@@ -134,7 +135,7 @@ const habits = (session: Ready, message: Habits.Message): Step => {
       session: base,
       commands: [Commands.SaveHabit({ save: { _tag: "Update", habitId, patch } })]
     }),
-    LogToday: ({ habitId }) => tapped(base, habitId, false),
+    LogToday: ({ habitId }) => tapped(base, habitId, "log"),
     ArchiveHabit: ({ habitId }) => ({
       session: withData(base, (data) => ({
         ...data,
@@ -203,8 +204,8 @@ const dashboard = (session: Ready, message: Dashboard.Message): Step =>
           session: withData(base, (data) => replaceBoard(data, saved)),
           commands: [Commands.SaveBoard({ board: saved })]
         }),
-        Logged: ({ id }) => tapped(base, id, false),
-        Undone: ({ id }) => tapped(base, id, true)
+        Logged: ({ id }) => tapped(base, id, "log"),
+        Undone: ({ id }) => tapped(base, id, "undo")
       })
     }
   })

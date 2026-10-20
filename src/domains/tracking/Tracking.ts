@@ -1,11 +1,11 @@
 import { Context, DateTime, Effect, Layer, Option } from "effect"
-import { isAfter } from "../../kernel/Day.ts"
 import type { Day } from "../../kernel/Day.ts"
 import type { DeviceId, EntryId, HabitId, UserId } from "../../kernel/Ids.ts"
 import { TrackingRepo } from "./TrackingRepo.ts"
 import { DayFull, EntryNotFound, FutureDay, NotUndoable, NothingToUndo } from "./Entry.ts"
 import type { DayCount } from "./DayCount.ts"
 import type { Entry } from "./Entry.ts"
+import { canLog, isFuture } from "./Log.ts"
 
 export type Done = {
   readonly entryId: EntryId
@@ -67,12 +67,12 @@ export class Tracking extends Context.Service<
       }, Effect.orDie)
 
       const recordDone = Effect.fn("Tracking.recordDone")(function* (userId: UserId, input: Done) {
-        if (isAfter(input.forDay, input.today))
+        if (isFuture(input.forDay, input.today))
           return yield* new FutureDay({ forDay: input.forDay, today: input.today })
         const retried = yield* repo.findEntry(userId, input.entryId).pipe(Effect.orDie)
         if (Option.isSome(retried)) return retried.value
         const count = yield* repo.countOn(userId, input.habitId, input.forDay).pipe(Effect.orDie)
-        if (count >= input.limit)
+        if (!canLog(count, input.limit))
           return yield* new DayFull({ habitId: input.habitId, forDay: input.forDay, limit: input.limit })
 
         return yield* store(userId, {

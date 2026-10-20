@@ -114,7 +114,7 @@ const measureFields = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): Readon
       label: "Streak",
       children: [
         FieldLine(h, {
-          text: "Keep a streak (backfill only 1 day)",
+          text: "Keep a streak",
           control: Toggle(h, { label: "Keep a streak", on: habit.streak, onToggle: toMessage(Message.ToggledStreak()) })
         })
       ]

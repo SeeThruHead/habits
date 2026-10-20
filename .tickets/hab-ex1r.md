@@ -1,6 +1,6 @@
 ---
 id: hab-ex1r
-status: open
+status: closed
 deps: [hab-ntpo]
 links: []
 created: 2026-10-19T13:12:03Z
