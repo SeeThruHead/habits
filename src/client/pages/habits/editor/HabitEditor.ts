@@ -25,6 +25,7 @@ export type HabitEditorProps<M> = {
   readonly onSave: M
   readonly onCancel: M
   readonly onArchive: M
+  readonly onLog: M
   readonly onNewCategory: M
 }
 
@@ -94,7 +95,19 @@ const measureFields = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): Readon
             onLess: toMessage(Message.SteppedRest({ by: -1 })),
             onMore: toMessage(Message.SteppedRest({ by: 1 }))
           })
-        })
+        }),
+        ...(habit.perWeek === 7
+          ? []
+          : [
+              FieldLine(h, {
+                text: "Make up a missed day later in the week",
+                control: Toggle(h, {
+                  label: "Allow make-ups",
+                  on: habit.makeUp,
+                  onToggle: toMessage(Message.ToggledMakeUp())
+                })
+              })
+            ])
       ]
     }),
     Field(h, {
@@ -232,6 +245,9 @@ export const HabitEditor = <M>(h: HtmlBuilder<M>, props: HabitEditorProps<M>): H
         spread: true,
         children: [
           ...(isNew ? [] : [Button(h, { label: "Archive", onPress: props.onArchive, tone: "danger" })]),
+          ...(isNew || habit.kind === "avoid"
+            ? []
+            : [Button(h, { label: "Log it today", onPress: props.onLog, tone: "quiet" })]),
           Button(h, { label: isNew ? "Add habit" : "Save", onPress: props.onSave })
         ]
       })

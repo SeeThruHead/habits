@@ -179,3 +179,28 @@ When("I say {string} has been tracked since {int} days ago", async ({ page }, ha
 Then("{string} does not show {string}", async ({ page }, habit: string, text: string) => {
   await expect(row(page, habit)).not.toContainText(text)
 })
+
+When("I do {string} {int} time(s) a week", async ({ page }, habit: string, times: number) => {
+  await openHabit(page, habit)
+  const fewer = page.getByRole("button", { name: "Less times a week" })
+  await Array.from({ length: 7 - times }).reduce<Promise<void>>(async (before) => {
+    await before
+    await fewer.click()
+  }, Promise.resolve())
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("button", { name: "Save" })).toBeHidden()
+  await go(page, "Today")
+})
+
+When("I log it today", async ({ page }) => {
+  await page.getByRole("button", { name: "Log it today" }).click()
+  await expect(page.getByRole("button", { name: "Save" })).toBeHidden()
+})
+
+When("I turn off its make-ups", async ({ page }) => {
+  await page.getByRole("switch", { name: "Allow make-ups" }).click()
+})
+
+Then("its make-ups are off", async ({ page }) => {
+  await expect(page.getByRole("switch", { name: "Allow make-ups" })).toHaveAttribute("aria-checked", "false")
+})

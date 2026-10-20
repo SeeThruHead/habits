@@ -7,6 +7,7 @@ export type Rules = {
   readonly target: number
   readonly perWeek: number
   readonly restDays: number
+  readonly makeUp: boolean
   readonly trackedSince: Day
 }
 

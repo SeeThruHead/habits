@@ -43,6 +43,7 @@ const editor = (h: HtmlBuilder<Message>, props: Props, draft: Draft): Html =>
     onSave: Message.Saved(),
     onCancel: Message.Cancelled(),
     onArchive: Message.Archived(),
+    onLog: Message.LoggedToday(),
     onNewCategory: Message.StartedCategory()
   })
 

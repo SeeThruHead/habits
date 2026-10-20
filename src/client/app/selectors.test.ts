@@ -3,10 +3,12 @@ import { Count } from "../../domains/tracking/DayCount.ts"
 import { CategoryName } from "../../domains/catalogue/Category.ts"
 import { Weight } from "../../domains/catalogue/Habit.ts"
 import { CategoryId } from "../../kernel/Ids.ts"
-import { addDays } from "../../kernel/Day.ts"
+import { addDays, weekStart } from "../../kernel/Day.ts"
+import * as Plan from "../../domains/progress/Plan.ts"
 import * as Sample from "../sample/sample.ts"
 import { calendar, dashboardData, progressLanes, recentRates, todayHeader, todayRows } from "./selectors.ts"
 import type { Data } from "./selectors.ts"
+import { weekdayOf } from "../lib/derive.ts"
 
 const required = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("sample fixture is missing")
@@ -67,7 +69,6 @@ describe("today rows", () => {
     assert.deepInclude(row(rows, "Meditate"), { done: true, due: true })
     assert.deepInclude(row(rows, "No sugar"), { done: false, due: false })
     assert.deepInclude(row(rows, "10,000 steps"), { kind: "measured", value: 6240, note: "From Apple Health" })
-    assert.include(row(rows, "Laundry").note, "of 1 this week")
     assert.strictEqual(row(rows, "Stretch").note, "")
   })
 
@@ -96,21 +97,27 @@ describe("today rows", () => {
     assert.isUndefined(rows.find((candidate) => candidate.name === "Stretch"))
   })
 
-  it("a habit with rest days rests the day after it is done", () => {
+  it("a habit done a few times a week shows only on the days it is asked for, and asks to make up a miss", () => {
     const gym = habit("Gym")
-    const rested: Data = {
+    const first = Plan.assigned(gym, weekStart(data.counts.today))[0] ?? data.counts.today
+    const after = addDays(first, 1)
+    const on = (today: typeof first, logged: ReadonlyArray<typeof first>): Data => ({
       ...data,
       counts: {
         ...data.counts,
+        today,
         counts: [
           ...data.counts.counts.filter((count) => count.habitId !== gym.id),
-          { habitId: gym.id, day: addDays(data.counts.today, -1), count: Count.make(1) }
+          ...logged.map((day) => ({ habitId: gym.id, day, count: Count.make(1) }))
         ]
       }
-    }
+    })
+    const gymOn = (today: typeof first, logged: ReadonlyArray<typeof first>) =>
+      todayRows(on(today, logged)).find((candidate) => candidate.id === gym.id)
 
-    assert.isTrue(row(todayRows(rested), "Gym").resting)
-    assert.include(row(todayRows(rested), "Gym").note, "Rest day")
+    assert.strictEqual(gymOn(first, [])?.note, "0 of 3 this week")
+    assert.isUndefined(gymOn(after, [first]))
+    assert.strictEqual(gymOn(after, [])?.note, `Make up ${weekdayOf(first)} · 0 of 3 this week`)
   })
 
   it("names the day in words", () => {

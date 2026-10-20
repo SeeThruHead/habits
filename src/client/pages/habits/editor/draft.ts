@@ -20,6 +20,7 @@ export const Draft = Schema.Struct({
   slot: Slot,
   weight: Schema.Int,
   streak: Schema.Boolean,
+  makeUp: Schema.Boolean,
   hue: Hue,
   trackedSince: Day,
   error: Schema.NullOr(Schema.String)
@@ -39,6 +40,7 @@ export const blank = (categories: ReadonlyArray<Category>, today: Day): Draft =>
   slot: "anytime",
   weight: 1,
   streak: false,
+  makeUp: true,
   hue: categories[0]?.hue ?? "sage",
   trackedSince: today,
   error: null
@@ -57,6 +59,7 @@ export const fromHabit = (habit: Habit): Draft => ({
   slot: habit.slot,
   weight: habit.weight,
   streak: habit.streak,
+  makeUp: habit.makeUp,
   hue: habit.hue,
   trackedSince: habit.trackedSince,
   error: null
@@ -83,6 +86,7 @@ export const toConfig = (draft: Draft): Result.Result<HabitConfig, string> => {
       slot: draft.slot,
       weight: draft.weight,
       streak: draft.streak,
+      makeUp: draft.makeUp,
       hue: draft.hue,
       trackedSince: draft.trackedSince
     }),
@@ -106,6 +110,7 @@ export const Message = defineMessageUnion({
   SteppedRest: { by: Schema.Int },
   SteppedWeight: { by: Schema.Int },
   ToggledStreak: {},
+  ToggledMakeUp: {},
   ChangedTrackedSince: { day: Schema.String }
 })
 export type Message = typeof Message.Type
@@ -128,6 +133,7 @@ export const update = (draft: Draft, message: Message): Draft =>
     SteppedRest: ({ by }) => edit(draft, { restDays: clamp(draft.restDays + by, 0, 3) }),
     SteppedWeight: ({ by }) => edit(draft, { weight: clamp(draft.weight + by, 1, 5) }),
     ToggledStreak: () => edit(draft, { streak: !draft.streak }),
+    ToggledMakeUp: () => edit(draft, { makeUp: !draft.makeUp }),
     ChangedTrackedSince: ({ day }) =>
       Option.match(decodeDay(day), { onNone: () => draft, onSome: (trackedSince) => edit(draft, { trackedSince }) })
   })

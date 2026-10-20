@@ -257,6 +257,15 @@ describe("habits", () => {
     assert.strictEqual(update(archived.model, Message.HabitArchived({ habitId: stretch.id })).model, archived.model)
   })
 
+  it("logging a habit from its page logs it for today, like a tap", () => {
+    const logged = run(loadedOn(phone), [
+      Message.GotHabits({ message: Habits.Message.OpenedHabit({ id: stretch.id }) }),
+      Message.GotHabits({ message: Habits.Message.LoggedToday() })
+    ])
+
+    assert.deepStrictEqual(names(logged), ["Tap"])
+  })
+
   it("a new category is added and chosen for the habit being drafted", () => {
     const drafting = run(update(phone, Message.Loaded({ data: Sample.empty(defaultPreferences.appearance) })).model, [
       Message.GotHabits({ message: Habits.Message.StartedNew() }),

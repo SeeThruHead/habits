@@ -52,5 +52,10 @@ export const migrations = {
 
     yield* sql`ALTER TABLE catalogue_habits ADD COLUMN tracked_since TEXT`
     yield* sql`UPDATE catalogue_habits SET tracked_since = substr(created_at, 1, 10) WHERE tracked_since IS NULL`
+  }),
+  "2026101923_catalogue_make_up": Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    yield* sql`ALTER TABLE catalogue_habits ADD COLUMN make_up INTEGER NOT NULL DEFAULT 1`
   })
 }

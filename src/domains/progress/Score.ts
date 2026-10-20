@@ -1,7 +1,8 @@
 import type { Day } from "../../kernel/Day.ts"
 import { beforeLast, chunk, lastDays } from "../../kernel/Series.ts"
-import * as History from "./History.ts"
-import { isTracked } from "./Rules.ts"
+import type * as History from "./History.ts"
+import { judge } from "./Judgement.ts"
+import type { Judgement } from "./Judgement.ts"
 import type { Rules } from "./Rules.ts"
 
 export type Score = number | null
@@ -11,13 +12,23 @@ export type Lane = { readonly weight: number; readonly values: ReadonlyArray<Sco
 const tracked = (values: ReadonlyArray<Score>): ReadonlyArray<number> =>
   values.flatMap((value) => (value === null ? [] : [value]))
 
-export const ofDay = (rules: Rules, history: History.History, day: Day): Score => {
-  if (!isTracked(rules, day)) return null
-  const count = History.countOn(history, rules.id, day)
-  if (rules.kind === "avoid") return count === 0 ? 1 : 0
-
-  return Math.min(1, count / rules.target)
+const fixed: { readonly [tag in Exclude<Judgement["_tag"], "Partial">]: Score } = {
+  Untracked: null,
+  Done: 1,
+  Missed: 0,
+  Off: null,
+  MakeUp: null,
+  MadeUp: null,
+  Extra: null,
+  Clean: 1,
+  Slipped: 0
 }
+
+export const ofJudgement = (judgement: Judgement): Score =>
+  judgement._tag === "Partial" ? judgement.fraction : fixed[judgement._tag]
+
+export const ofDay = (rules: Rules, history: History.History, day: Day): Score =>
+  ofJudgement(judge(rules, history, day))
 
 export const series = (rules: Rules, history: History.History, days: ReadonlyArray<Day>): ReadonlyArray<Score> =>
   days.map((day) => ofDay(rules, history, day))

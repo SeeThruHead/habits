@@ -35,10 +35,12 @@ const avoidNote = (habit: Habit, progress: HabitProgress): string => {
   return habit.streak ? `${days(progress.streak)} clean` : "Tap if you slipped"
 }
 
+const thisWeek = (habit: Habit, progress: HabitProgress) => `${progress.doneThisWeek} of ${habit.perWeek} this week`
+
 const noteFor = (habit: Habit, progress: HabitProgress): string => {
   if (habit.kind === "avoid") return avoidNote(habit, progress)
-  if (progress.resting) return `Rest day · ${progress.doneThisWeek} of ${habit.perWeek} this week`
-  if (habit.perWeek < 7) return `${progress.doneThisWeek} of ${habit.perWeek} this week`
+  if (progress.makeUpFor !== null) return `Make up ${weekdayOf(progress.makeUpFor)} · ${thisWeek(habit, progress)}`
+  if (habit.perWeek < 7) return thisWeek(habit, progress)
   if (habit.measure === "health") return "From Apple Health"
 
   return habit.streak && progress.streak > 1 ? `${progress.streak} days in a row` : ""
@@ -53,23 +55,25 @@ const progressOf = (data: Data) => {
 export const todayRows = (data: Data): ReadonlyArray<Row> => {
   const progress = progressOf(data)
 
-  return active(data).map((habit) => {
+  return active(data).flatMap((habit) => {
     const today = progress(habit)
+    if (!today.asked) return []
 
-    return {
-      id: habit.id,
-      name: habit.name,
-      hue: habit.hue,
-      kind: rowKind(habit),
-      slot: habit.slot,
-      value: today.count,
-      target: habit.kind === "avoid" ? 0 : habit.target,
-      unit: habit.unit,
-      note: noteFor(habit, today),
-      resting: today.resting,
-      done: today.done,
-      due: today.due
-    }
+    return [
+      {
+        id: habit.id,
+        name: habit.name,
+        hue: habit.hue,
+        kind: rowKind(habit),
+        slot: habit.slot,
+        value: today.count,
+        target: habit.kind === "avoid" ? 0 : habit.target,
+        unit: habit.unit,
+        note: noteFor(habit, today),
+        done: today.done,
+        due: today.due
+      }
+    ]
   })
 }
 

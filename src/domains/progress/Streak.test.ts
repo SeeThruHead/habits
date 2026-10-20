@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Arbitrary, Schema } from "effect"
-import { avoid, daily, daysAgo, historyOf } from "./fixtures.testing.ts"
+import { addDays, weekStart } from "../../kernel/Day.ts"
+import { avoid, daily, daysAgo, historyAt, historyOf, today } from "./fixtures.testing.ts"
+import * as Plan from "./Plan.ts"
 import * as Streak from "./Streak.ts"
 
 describe("Streak", () => {
@@ -48,6 +50,19 @@ describe("Streak", () => {
         ])
       ),
       2
+    )
+  })
+
+  it("a weekly habit's streak counts the sessions it was asked for, passing over the days off", () => {
+    const twice = { ...daily, perWeek: 2, restDays: 1 }
+    const done = [weekStart(today), addDays(weekStart(today), -7)].flatMap((start) =>
+      Plan.assigned(twice, start).map((day) => [day, 1] as const)
+    )
+    const saturday = addDays(weekStart(today), 6)
+
+    assert.strictEqual(
+      Streak.of({ ...twice, trackedSince: addDays(weekStart(today), -14) }, historyAt(saturday, done)),
+      4
     )
   })
 

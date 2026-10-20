@@ -24,7 +24,7 @@ export const UpdateCategory = Action.command("UpdateCategory", {
 
 export const CreateHabit = Action.command("CreateHabit", {
   description:
-    "Create a habit in a category. kind is do (build it) or avoid (count slips). measure is check (tap once), count (tap up to target with a unit) or health (filled from Apple Health). perWeek 1 to 7, restDays between sessions 0 to 3, slot is the time of day, weight 1 to 5 counts toward the score, streak keeps a streak and limits backfill to one day. Colour defaults to the category's.",
+    "Create a habit in a category. kind is do (build it) or avoid (count slips). measure is check (tap once), count (tap up to target with a unit) or health (filled from Apple Health). perWeek 1 to 7: below 7 the habit is asked for on that many days each week, picked at random and spaced by restDays (0 to 3), and only shows on those days. makeUp (default true) lets a missed day be made up later the same week; without it a missed day is a miss. slot is the time of day, weight 1 to 5 counts toward the score, streak keeps a streak and limits backfill to one day. Colour defaults to the category's.",
   input: { categoryId: CategoryId, name: HabitName, kind: HabitKind, ...HabitOptions.fields },
   success: Habit,
   error: CategoryNotFound

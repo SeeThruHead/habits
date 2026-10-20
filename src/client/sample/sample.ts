@@ -100,6 +100,7 @@ const habitOf = (spec: Spec, index: number): Habit => {
     unit: Unit.make(spec.unit ?? ""),
     perWeek: PerWeek.make(spec.perWeek ?? 7),
     restDays: RestDays.make(spec.restDays ?? 0),
+    makeUp: true,
     slot: spec.slot,
     weight: Weight.make(spec.weight ?? 1),
     streak: spec.streak ?? false,

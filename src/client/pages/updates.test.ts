@@ -76,6 +76,10 @@ describe("habit editor lifecycle", () => {
     )
     expect(Habits.update(fresh, Habits.Message.Archived(), context).outMessage).toBeUndefined()
     expect(Habits.update(Habits.initial, Habits.Message.Archived(), context).outMessage).toBeUndefined()
+    const logged = Habits.update(opened, Habits.Message.LoggedToday(), context)
+    expect(logged.outMessage).toEqual(Habits.OutMessage.LogToday({ habitId: habit.id }))
+    expect(Option.isNone(logged.model.draft)).toBe(true)
+    expect(Habits.update(fresh, Habits.Message.LoggedToday(), context).outMessage).toBeUndefined()
     expect(
       Habits.update(
         Habits.initial,

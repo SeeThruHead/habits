@@ -27,7 +27,6 @@ export type Row = {
   readonly target: number
   readonly unit: string
   readonly note: string
-  readonly resting: boolean
   readonly done: boolean
   readonly due: boolean
 }
@@ -90,10 +89,7 @@ const habitRow = (h: HtmlBuilder<Message>, model: Props, row: Row, first: boolea
     children: [
       mark(h, model.look, row),
       RowText(h, {
-        children: [
-          RowName(h, { text: row.name, muted: row.resting }),
-          ...(row.note === "" ? [] : [RowNote(h, { text: row.note })])
-        ]
+        children: [RowName(h, { text: row.name }), ...(row.note === "" ? [] : [RowNote(h, { text: row.note })])]
       }),
       ...(value === "" ? [] : [RowValue(h, { text: value, strong: done })])
     ]

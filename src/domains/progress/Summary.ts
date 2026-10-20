@@ -28,6 +28,12 @@ export const of = (rules: Rules, history: History.History): Summary => {
   }
 }
 
-const due = new Set<Judgement["_tag"]>(["Done", "Partial", "Missed"])
+const due = new Set<Judgement["_tag"]>(["Done", "Partial", "Missed", "MakeUp"])
 
 export const isDue = (summary: Summary): boolean => due.has(summary.today._tag)
+
+const done = new Set<Judgement["_tag"]>(["Done", "Extra"])
+
+export const isDoneToday = (summary: Summary): boolean => done.has(summary.today._tag)
+
+export const isAskedToday = (summary: Summary): boolean => summary.today._tag !== "Off"

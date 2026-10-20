@@ -4,7 +4,11 @@ import { HabitId } from "../../kernel/Ids.ts"
 import { Category } from "./Category.ts"
 import { Habit } from "./Habit.ts"
 
-const AuditedHabit = Schema.Struct({ ...Habit.fields, trackedSince: Schema.optionalKey(Day) })
+const AuditedHabit = Schema.Struct({
+  ...Habit.fields,
+  trackedSince: Schema.optionalKey(Day),
+  makeUp: Schema.optionalKey(Schema.Boolean)
+})
 
 export const Change = Schema.Union([
   Schema.TaggedStruct("CategoryCreated", { category: Category }),

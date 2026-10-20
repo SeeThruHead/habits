@@ -52,6 +52,7 @@ export const HabitConfig = Schema.Struct({
   slot: Slot,
   weight: Weight,
   streak: Schema.Boolean,
+  makeUp: Schema.Boolean,
   hue: Hue,
   trackedSince: Day
 })
@@ -80,6 +81,7 @@ export const HabitOptions = Schema.Struct({
   slot: Schema.optionalKey(Slot),
   weight: Schema.optionalKey(Weight),
   streak: Schema.optionalKey(Schema.Boolean),
+  makeUp: Schema.optionalKey(Schema.Boolean),
   hue: Schema.optionalKey(Hue),
   trackedSince: Schema.optionalKey(Day)
 })
@@ -104,6 +106,7 @@ export const withDefaults = (
   slot: "anytime",
   weight: Weight.make(1),
   streak: base.kind === "avoid",
+  makeUp: true,
   ...base,
   ...options
 })
@@ -120,6 +123,7 @@ export const configOf = (habit: Habit): HabitConfig => ({
   slot: habit.slot,
   weight: habit.weight,
   streak: habit.streak,
+  makeUp: habit.makeUp,
   hue: habit.hue,
   trackedSince: habit.trackedSince
 })

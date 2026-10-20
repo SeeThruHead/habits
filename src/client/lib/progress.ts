@@ -13,7 +13,8 @@ export type Counts = { readonly today: Day; readonly from: Day; readonly counts:
 export type HabitProgress = {
   readonly done: boolean
   readonly due: boolean
-  readonly resting: boolean
+  readonly asked: boolean
+  readonly makeUpFor: Day | null
   readonly count: number
   readonly streak: number
   readonly doneThisWeek: number
@@ -32,9 +33,10 @@ export const of = (rules: Rules, history: History.History): HabitProgress => {
   const summary = Summary.of(rules, history)
 
   return {
-    done: summary.today._tag === "Done",
+    done: Summary.isDoneToday(summary),
     due: Summary.isDue(summary),
-    resting: summary.today._tag === "Resting",
+    asked: Summary.isAskedToday(summary),
+    makeUpFor: summary.today._tag === "MakeUp" ? summary.today.for : null,
     count: summary.count,
     streak: summary.streak,
     doneThisWeek: summary.doneThisWeek,

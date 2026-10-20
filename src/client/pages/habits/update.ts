@@ -27,6 +27,7 @@ export const Message = defineMessageUnion({
   Cancelled: {},
   Saved: {},
   Archived: {},
+  LoggedToday: {},
   GotEditor: { message: Editor.Message },
   StartedCategory: {},
   ChangedCategoryName: { name: Schema.String },
@@ -40,6 +41,7 @@ export type Message = typeof Message.Type
 export const OutMessage = defineMessageUnion({
   SaveHabit: { habitId: Schema.NullOr(HabitId), config: HabitConfig },
   ArchiveHabit: { habitId: HabitId },
+  LogToday: { habitId: HabitId },
   CreateCategory: { fields: CategoryFields }
 })
 export type OutMessage = typeof OutMessage.Type
@@ -82,6 +84,16 @@ const archived = (model: Model): Return => {
   })
 }
 
+const loggedToday = (model: Model): Return => {
+  const habitId = Option.flatMap(model.draft, (draft) => Option.fromNullishOr(draft.habitId))
+  const closed = { ...model, draft: Option.none() }
+
+  return Option.match(habitId, {
+    onNone: () => ({ model: closed }),
+    onSome: (id) => ({ model: closed, outMessage: OutMessage.LogToday({ habitId: id }) })
+  })
+}
+
 const decodeName = Schema.decodeUnknownOption(CategoryName)
 
 const savedCategory = (model: Model): Return =>
@@ -114,6 +126,7 @@ export const update = (model: Model, message: Message, context: Context): Return
     Cancelled: () => ({ model: { ...model, draft: Option.none() } }),
     Saved: () => saved(model),
     Archived: () => archived(model),
+    LoggedToday: () => loggedToday(model),
     GotEditor: ({ message: child }) => ({
       model: { ...model, draft: Option.map(model.draft, (draft) => Editor.update(draft, child)) }
     }),

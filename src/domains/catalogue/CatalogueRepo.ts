@@ -29,6 +29,7 @@ const HabitRow = Schema.Struct({
   slot: Slot,
   weight: Weight,
   streak: Schema.Int,
+  make_up: Schema.Int,
   hue: Hue,
   tracked_since: Day,
   archived_at: Schema.NullOr(Schema.String)
@@ -47,6 +48,7 @@ const toHabit = (row: typeof HabitRow.Type): Habit => ({
   slot: row.slot,
   weight: row.weight,
   streak: row.streak === 1,
+  makeUp: row.make_up === 1,
   hue: row.hue,
   trackedSince: row.tracked_since,
   archived: row.archived_at !== null
@@ -141,11 +143,11 @@ export class CatalogueRepo extends Context.Service<
       ) {
         yield* sql`
           INSERT INTO catalogue_habits
-            (id, user_id, category_id, name, kind, measure, target, unit, per_week, rest_days, slot, weight, streak, hue, tracked_since, created_at)
+            (id, user_id, category_id, name, kind, measure, target, unit, per_week, rest_days, slot, weight, streak, make_up, hue, tracked_since, created_at)
           VALUES
             (${habit.id}, ${userId}, ${habit.categoryId}, ${habit.name}, ${habit.kind}, ${habit.measure}, ${habit.target},
              ${habit.unit}, ${habit.perWeek}, ${habit.restDays}, ${habit.slot}, ${habit.weight}, ${habit.streak ? 1 : 0},
-             ${habit.hue}, ${habit.trackedSince}, ${iso(now)})
+             ${habit.makeUp ? 1 : 0}, ${habit.hue}, ${habit.trackedSince}, ${iso(now)})
         `
       }, repoError)
 
@@ -155,7 +157,7 @@ export class CatalogueRepo extends Context.Service<
             category_id = ${habit.categoryId}, name = ${habit.name}, kind = ${habit.kind}, measure = ${habit.measure},
             target = ${habit.target}, unit = ${habit.unit}, per_week = ${habit.perWeek}, rest_days = ${habit.restDays},
             slot = ${habit.slot}, weight = ${habit.weight}, streak = ${habit.streak ? 1 : 0}, hue = ${habit.hue},
-            tracked_since = ${habit.trackedSince}
+            make_up = ${habit.makeUp ? 1 : 0}, tracked_since = ${habit.trackedSince}
           WHERE user_id = ${userId} AND id = ${habit.id}
         `
       }, repoError)

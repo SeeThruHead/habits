@@ -27,21 +27,4 @@ describe("Week", () => {
       1
     )
   })
-
-  it("a habit with rest days rests after it was done, until the gap is over, and never once done today", () => {
-    const resting = { ...daily, restDays: 2 }
-
-    assert.isFalse(Week.isResting(daily, historyOf([[2, 1]])))
-    assert.isTrue(Week.isResting(resting, historyOf([[2, 1]])))
-    assert.isFalse(Week.isResting(resting, historyOf([[3, 1]])))
-    assert.isFalse(
-      Week.isResting(
-        resting,
-        historyOf([
-          [0, 1],
-          [1, 1]
-        ])
-      )
-    )
-  })
 })

@@ -117,6 +117,21 @@ describe("Catalogue", () => {
     }).pipe(Effect.provide(TestLayer))
   )
 
+  it.effect("a habit can be made to refuse make-ups, and allow them again", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const catalogue = yield* Catalogue
+      const health = yield* givenCategory(userId, "Health")
+      const peloton = yield* givenHabit(userId, health, "Peloton", { perWeek: PerWeek.make(1), makeUp: false })
+
+      assert.isFalse((yield* catalogue.requireHabit(userId, peloton.id)).makeUp)
+      yield* catalogue.updateHabit(userId, peloton.id, { ...configOf(peloton), makeUp: true })
+      assert.isTrue((yield* catalogue.requireHabit(userId, peloton.id)).makeUp)
+      yield* catalogue.updateHabit(userId, peloton.id, { ...configOf(peloton), makeUp: false })
+      assert.isFalse((yield* catalogue.requireHabit(userId, peloton.id)).makeUp)
+    }).pipe(Effect.provide(TestLayer))
+  )
+
   it.effect("refuses to update a missing habit or move one to a missing category", () =>
     Effect.gen(function* () {
       yield* atNow
