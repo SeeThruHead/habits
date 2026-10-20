@@ -18,7 +18,7 @@ export const migrations = {
     `
     yield* sql`CREATE INDEX framework_outbox_due ON framework_outbox (next_attempt_at) WHERE delivered_at IS NULL`
   }),
-  "2026102001_framework_events": Effect.gen(function* () {
+  "2026102020_framework_events": Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     yield* sql`
       CREATE TABLE framework_events (
