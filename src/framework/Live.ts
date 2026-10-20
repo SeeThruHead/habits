@@ -59,3 +59,11 @@ export const afterSuccess = Effect.fnUntraced(function* <A, E, R>(effect: Effect
 
   return result
 })
+
+export type Encoded = { readonly name: string; readonly args: unknown }
+
+export const encoded = <T, E>(
+  def: { readonly name: string; readonly schema: Schema.Codec<T, E> },
+  args: T
+): Effect.Effect<Encoded, Schema.SchemaError> =>
+  Effect.map(Schema.encodeEffect(def.schema)(args), (encodedArgs) => ({ name: def.name, args: encodedArgs }))

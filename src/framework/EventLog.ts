@@ -26,6 +26,7 @@ const lastOf = (batch: ReadonlyArray<Event>, seen: number): number => Math.max(s
 export class EventLog extends Context.Service<
   EventLog,
   {
+    head(storeId: string): Effect.Effect<number>
     append(storeId: string, batch: ReadonlyArray<Event>): Effect.Effect<number, SyncRejected>
     pull(storeId: string, after: number, live: boolean): Stream.Stream<Page>
   }
@@ -86,7 +87,9 @@ export class EventLog extends Context.Service<
       const pull = (storeId: string, after: number, isLive: boolean): Stream.Stream<Page> =>
         isLive ? live(storeId, after) : history(storeId, after)
 
-      return EventLog.of({ append, pull })
+      const head = (storeId: string) => repo.head(storeId).pipe(Effect.orDie)
+
+      return EventLog.of({ head, append, pull })
     })
   )
 }

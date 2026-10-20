@@ -16,7 +16,7 @@ export class TrackingRepoError extends Schema.TaggedError<TrackingRepoError, { r
 
 const repoError = Effect.mapError((cause: LiveError | Schema.SchemaError) => new TrackingRepoError({ cause }))
 
-const EntryRow = Schema.Struct({
+export const EntryRow = Schema.Struct({
   id: Schema.String,
   habit_id: Schema.String,
   kind: Schema.String,
@@ -26,7 +26,7 @@ const EntryRow = Schema.Struct({
   retracts: Schema.NullOr(Schema.String)
 })
 
-const toEntry = (row: typeof EntryRow.Type) =>
+export const toEntry = (row: typeof EntryRow.Type) =>
   Schema.decodeUnknownEffect(Entry)({
     id: row.id,
     habitId: row.habit_id,

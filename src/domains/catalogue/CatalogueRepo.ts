@@ -30,9 +30,9 @@ export class CatalogueRepoError extends Schema.TaggedError<CatalogueRepoError, {
 
 const repoError = Effect.mapError((cause: LiveError) => new CatalogueRepoError({ cause }))
 
-const CategoryRow = Schema.Struct({ id: CategoryId, name: CategoryName, hue: Hue })
+export const CategoryRow = Schema.Struct({ id: CategoryId, name: CategoryName, hue: Hue })
 
-const HabitRow = Schema.Struct({
+export const HabitRow = Schema.Struct({
   id: HabitId,
   category_id: CategoryId,
   name: HabitName,
@@ -51,7 +51,7 @@ const HabitRow = Schema.Struct({
   archived_at: Schema.NullOr(Schema.String)
 })
 
-const toHabit = (row: typeof HabitRow.Type): Habit => ({
+export const toHabit = (row: typeof HabitRow.Type): Habit => ({
   id: row.id,
   categoryId: row.category_id,
   name: row.name,
