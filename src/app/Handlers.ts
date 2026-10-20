@@ -9,7 +9,7 @@ import {
   updateCategory,
   updateHabit
 } from "../features/habits/handlers.ts"
-import { getCounts, logHabit, undoEntry, undoLast } from "../features/log/handlers.ts"
+import { getCounts, logHabit, syncEntries, undoEntry, undoLast } from "../features/log/handlers.ts"
 import { disablePush, enablePush, getPushKey, sendTestNotification } from "../features/notifications/handlers.ts"
 import { getProgress, sendReminder } from "../features/progress/handlers.ts"
 import * as Transport from "../framework/Transport.ts"
@@ -40,7 +40,8 @@ export const RpcHandlers = Api.toLayer({
   EnablePush: enablePush.run,
   DisablePush: disablePush.run,
   SendTestNotification: sendTestNotification.run,
-  SendReminder: sendReminder.run
+  SendReminder: sendReminder.run,
+  SyncEntries: syncEntries.run
 })
 
 export const ToolHandlers = Tools.toLayer(

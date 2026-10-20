@@ -17,7 +17,14 @@ const actions = [Account, Dashboards, Habits, Log, Notifications, Progress]
   .map((action) => action.name)
   .toSorted()
 
-const browserOnly = new Set(["CreateApiToken", "RevokeApiToken", "GetPushKey", "EnablePush", "DisablePush"])
+const browserOnly = new Set([
+  "CreateApiToken",
+  "RevokeApiToken",
+  "GetPushKey",
+  "EnablePush",
+  "DisablePush",
+  "SyncEntries"
+])
 
 describe("actions", () => {
   it("every action in a contract is served over RPC", () => {

@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import { asActor, at, atNow, givenCategory, givenHabit, now, signedIn, TestServices } from "../../../test/support.ts"
 import { Target } from "../../domains/catalogue/Habit.ts"
 import { Day } from "../../kernel/Day.ts"
 import { DeviceId, EntryId, HabitId } from "../../kernel/Ids.ts"
 import { listHabits, updateHabit } from "../habits/handlers.ts"
-import { getCounts, historyDays, logHabit, undoEntry, undoLast } from "./handlers.ts"
+import { getCounts, historyDays, logHabit, syncEntries, undoEntry, undoLast } from "./handlers.ts"
 
 const missingHabit = HabitId.make("01900000-0000-7000-8000-000000000002")
 
@@ -179,6 +179,71 @@ describe("log handlers", () => {
         window.counts.map((row) => row.day),
         ["2026-04-01"]
       )
+    }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect(
+    "a device's queued taps and undos are applied once each, in order, and refusals are reported, not fatal",
+    () =>
+      Effect.gen(function* () {
+        yield* atNow
+        const actor = yield* signedIn
+        const run = asActor(actor)
+        const fitness = yield* givenCategory(actor.userId)
+        const gym = yield* givenHabit(actor.userId, fitness)
+        const water = yield* givenHabit(actor.userId, fitness, "Water", { measure: "count", target: Target.make(3) })
+        const deviceId = DeviceId.make("01900000-0000-7000-8000-00000000d001")
+        const occurredAt = DateTime.makeUnsafe("2026-10-18T15:00:00Z")
+        const entry = (tag: "Log" | "UndoLast", habitId: HabitId, n: number, forDay = Day.make("2026-10-18")) => ({
+          _tag: tag,
+          entryId: EntryId.make(`01900000-0000-7000-8000-0000000e00${String(n).padStart(2, "0")}`),
+          habitId,
+          forDay,
+          occurredAt,
+          deviceId
+        })
+        const queued = [
+          entry("Log", gym.id, 1),
+          entry("Log", gym.id, 2),
+          entry("Log", water.id, 3),
+          entry("Log", water.id, 4),
+          entry("UndoLast", water.id, 5),
+          entry("UndoLast", gym.id, 6, Day.make("2026-10-17")),
+          entry("Log", gym.id, 7, Day.make("2026-10-19"))
+        ]
+
+        const first = yield* syncEntries.run({ entries: queued }).pipe(run)
+        const again = yield* syncEntries.run({ entries: queued }).pipe(run)
+
+        assert.deepStrictEqual(
+          first.results.map((result) => result.reason),
+          [null, "DayFull", null, null, null, "NothingToUndo", "FutureDay"]
+        )
+        assert.deepStrictEqual(
+          again.results.map((result) => result.applied),
+          [true, false, true, true, true, false, false]
+        )
+        assert.deepStrictEqual(again.counts, first.counts)
+        assert.deepStrictEqual(
+          first.counts.counts.map((count) => [count.habitId === gym.id ? "gym" : "water", count.count]),
+          [
+            ["gym", 1],
+            ["water", 1]
+          ]
+        )
+      }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect("an undo sent twice with the same id is recorded once", () =>
+    Effect.gen(function* () {
+      const { gym, run } = yield* setUp
+      const tap = yield* logHabit.run({ habitId: gym.id }).pipe(run)
+      const entryId = EntryId.make("01900000-0000-7000-8000-0000000e0f01")
+
+      const first = yield* undoEntry.run({ retracts: tap.id, entryId }).pipe(run)
+      const again = yield* undoEntry.run({ retracts: tap.id, entryId }).pipe(run)
+
+      assert.deepStrictEqual(again, first)
     }).pipe(Effect.provide(TestServices))
   )
 })

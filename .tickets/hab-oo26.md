@@ -1,6 +1,6 @@
 ---
 id: hab-oo26
-status: open
+status: closed
 deps: []
 links: [hab-ro0s]
 created: 2026-10-18T18:55:27Z
@@ -23,3 +23,7 @@ Revised design: summaries are a monoid (Effect Reducer, built with Struct.makeRe
 **2026-10-18T18:59:49Z**
 
 Supersedes the cache-aside note: no stored rollups and no invalidation in v1. Aggregates are computed on read, in memory, from raw entries with the same monoid (a year is a few thousand rows). Measure with the span on the query. If it ever needs caching, the cache key includes a fingerprint of its inputs (period, entry count and max entry sequence in that period, rules revision), so a stale bucket is simply a miss and nothing ever deletes or updates cache rows.
+
+**2026-10-20T15:27:12Z**
+
+Superseded: progress is computed on read by the pure domains/progress modules (Plan, Judgement, Score, Streak, Summary); no monoid or phone window was needed.

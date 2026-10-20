@@ -44,3 +44,32 @@ export const GetCounts = Action.query("GetCounts", {
   success: Counts,
   error: Schema.Never
 })
+
+const Recorded = {
+  entryId: EntryId,
+  habitId: HabitId,
+  forDay: Day,
+  occurredAt: Schema.DateTimeUtcFromString,
+  deviceId: DeviceId
+}
+
+export const PendingEntry = Schema.Union([
+  Schema.TaggedStruct("Log", Recorded),
+  Schema.TaggedStruct("UndoLast", Recorded)
+])
+export type PendingEntry = typeof PendingEntry.Type
+
+export const SyncResult = Schema.Struct({
+  entryId: EntryId,
+  applied: Schema.Boolean,
+  reason: Schema.NullOr(Schema.String)
+})
+export type SyncResult = typeof SyncResult.Type
+
+export const SyncEntries = Action.command("SyncEntries", {
+  description:
+    "Send the taps (Log) and undos (UndoLast) a device recorded, possibly while offline, in the order they happened. Each is applied once: an entryId the server already has is ignored. An entry the server refuses (a full day, a future day, nothing to undo, an archived habit) is reported with its reason and dropped. Returns what happened to each entry and the counts afterwards.",
+  input: { entries: Schema.Array(PendingEntry) },
+  success: Schema.Struct({ results: Schema.Array(SyncResult), counts: Counts }),
+  error: Schema.Never
+})

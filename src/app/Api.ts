@@ -9,7 +9,7 @@ import {
   UpdateCategory,
   UpdateHabit
 } from "../features/habits/contract.ts"
-import { GetCounts, LogHabit, UndoEntry, UndoLast } from "../features/log/contract.ts"
+import { GetCounts, LogHabit, SyncEntries, UndoEntry, UndoLast } from "../features/log/contract.ts"
 import { DisablePush, EnablePush, GetPushKey, SendTestNotification } from "../features/notifications/contract.ts"
 import { GetProgress, SendReminder } from "../features/progress/contract.ts"
 
@@ -37,5 +37,6 @@ export const Api = RpcGroup.make(
   EnablePush.rpc,
   DisablePush.rpc,
   SendTestNotification.rpc,
-  SendReminder.rpc
+  SendReminder.rpc,
+  SyncEntries.rpc
 )

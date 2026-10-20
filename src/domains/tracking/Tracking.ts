@@ -87,6 +87,8 @@ export class Tracking extends Context.Service<
       })
 
       const retract = Effect.fn("Tracking.retract")(function* (userId: UserId, input: Retraction) {
+        const retried = yield* repo.findEntry(userId, input.entryId).pipe(Effect.orDie)
+        if (Option.isSome(retried)) return retried.value
         const original = yield* repo.findEntry(userId, input.retracts).pipe(Effect.orDie)
         if (Option.isNone(original)) return yield* new EntryNotFound({ entryId: input.retracts })
         if (original.value.kind === "retracted") return yield* new NotUndoable({ entryId: input.retracts })
@@ -95,6 +97,8 @@ export class Tracking extends Context.Service<
       })
 
       const undoLast = Effect.fn("Tracking.undoLast")(function* (userId: UserId, input: UndoLast) {
+        const retried = yield* repo.findEntry(userId, input.entryId).pipe(Effect.orDie)
+        if (Option.isSome(retried)) return retried.value
         const latest = yield* repo.latestActive(userId, input.habitId, input.forDay).pipe(Effect.orDie)
         if (Option.isNone(latest)) return yield* new NothingToUndo({ habitId: input.habitId, forDay: input.forDay })
 
