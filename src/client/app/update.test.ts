@@ -20,7 +20,7 @@ import * as Sample from "../sample/sample.ts"
 import { Message } from "./messages.ts"
 import { initial } from "./model.ts"
 import type { Model, Ready } from "./model.ts"
-import { todayRows } from "./selectors.ts"
+import { rows as todayRows } from "../pages/today/props.ts"
 import { currentBoard, init, update } from "./update.ts"
 import type { Return } from "./update.ts"
 
@@ -66,12 +66,7 @@ const run = (model: Model, messages: ReadonlyArray<Message>): Return =>
 
 const valueOf = (model: Model, name: string) => {
   const session = sessionOf(model)
-  const rows = todayRows({
-    preferences: session.data.profile.profile.preferences,
-    categories: session.data.catalogue.categories,
-    habits: session.data.catalogue.habits,
-    counts: session.data.counts
-  })
+  const rows = todayRows(session.data)
 
   return required(rows.find((row) => row.name === name)).value
 }

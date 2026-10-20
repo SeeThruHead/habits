@@ -56,4 +56,11 @@ describe("progress for the client", () => {
     assert.strictEqual(Progress.scoreText(Progress.windowScore([null], 1)), "–")
     assert.strictEqual(Progress.scoreText(75), "75")
   })
+
+  it("progressFor reads the counts once and answers for any habit", () => {
+    const progress = Progress.progressFor(counts([[0, 1]]))
+
+    assert.isTrue(progress(vitamins).done)
+    assert.strictEqual(Progress.recentDays, 28)
+  })
 })

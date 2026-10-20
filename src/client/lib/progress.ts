@@ -60,3 +60,9 @@ export const trackedDays = Score.trackedDays
 export const fullDays = Score.fullDays
 
 export const scoreText = (score: number | null): string => (score === null ? "–" : String(score))
+
+export const progressFor = (counts: Counts): ((rules: Rules) => HabitProgress) => {
+  const history = historyOf(counts)
+
+  return (rules) => of(rules, history)
+}

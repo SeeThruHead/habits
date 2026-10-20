@@ -5,10 +5,25 @@ import { Weight } from "../../domains/catalogue/Habit.ts"
 import { CategoryId } from "../../kernel/Ids.ts"
 import { addDays, weekStart } from "../../kernel/Day.ts"
 import * as Plan from "../../domains/progress/Plan.ts"
-import * as Sample from "../sample/sample.ts"
-import { calendar, dashboardData, progressLanes, recentRates, todayHeader, todayRows } from "./selectors.ts"
-import type { Data } from "./selectors.ts"
+import type { Category } from "../../domains/catalogue/Category.ts"
+import type { Habit } from "../../domains/catalogue/Habit.ts"
+import type { Counts } from "../../features/log/contract.ts"
+import { calendar as calendarOf } from "../lib/calendar.ts"
 import { weekdayOf } from "../lib/derive.ts"
+import * as Sample from "../sample/sample.ts"
+import { dashboardData } from "./dashboard/props.ts"
+import { rates } from "./habits/props.ts"
+import * as ProgressProps from "./progress/props.ts"
+import * as Dashboard from "./dashboard/props.ts"
+import * as DashboardUpdate from "./dashboard/update.ts"
+import * as Habits from "./habits/props.ts"
+import * as HabitsUpdate from "./habits/update.ts"
+import * as Progress from "./progress/props.ts"
+import * as ProgressUpdate from "./progress/update.ts"
+import * as Settings from "./settings/props.ts"
+import * as SettingsUpdate from "./settings/update.ts"
+import * as Today from "./today/props.ts"
+import * as TodayUpdate from "./today/update.ts"
 
 const required = <A>(value: A | undefined): A => {
   if (value === undefined) throw new Error("sample fixture is missing")
@@ -18,12 +33,27 @@ const required = <A>(value: A | undefined): A => {
 
 const sample = Sample.data()
 
-const data: Data = {
-  preferences: sample.profile.profile.preferences,
-  categories: sample.catalogue.categories,
-  habits: sample.catalogue.habits,
-  counts: sample.counts
+type Data = {
+  readonly categories: ReadonlyArray<Category>
+  readonly habits: ReadonlyArray<Habit>
+  readonly counts: Counts
 }
+
+const data: Data = { categories: sample.catalogue.categories, habits: sample.catalogue.habits, counts: sample.counts }
+
+const loaded = (shape: Data) => ({
+  ...sample,
+  catalogue: { categories: shape.categories, habits: shape.habits },
+  counts: shape.counts
+})
+
+const todayRows = (shape: Data) => Today.rows(loaded(shape))
+
+const progressLanes = (shape: Data) => ProgressProps.lanes(loaded(shape))
+
+const recentRates = (shape: Data) => rates(loaded(shape))
+
+const calendar = (shape: Data) => calendarOf(shape.counts.today)
 
 const habit = (name: string) => required(data.habits.find((candidate) => candidate.name === name))
 
@@ -121,7 +151,7 @@ describe("today rows", () => {
   })
 
   it("names the day in words", () => {
-    assert.deepStrictEqual(todayHeader(data), { weekday: "Sunday", date: "October 18" })
+    assert.deepInclude(Today.propsFrom(loaded(data), TodayUpdate.initial), { weekday: "Sunday", date: "October 18" })
   })
 })
 
@@ -169,7 +199,7 @@ describe("progress and dashboard", () => {
   })
 
   it("dashboard data carries today's state, steps from Apple Health and their goal", () => {
-    const dash = dashboardData(data)
+    const dash = dashboardData(loaded(data))
     const meditate = required(dash.habits.find((candidate) => candidate.name === "Meditate"))
 
     assert.isTrue(meditate.done)
@@ -179,14 +209,38 @@ describe("progress and dashboard", () => {
   })
 
   it("without an Apple Health habit there are no steps and the goal defaults to 10,000", () => {
-    const dash = dashboardData({
-      ...data,
-      habits: data.habits
-        .filter((candidate) => candidate.measure !== "health")
-        .map((candidate) => ({ ...candidate, weight: Weight.make(1) }))
-    })
+    const dash = dashboardData(
+      loaded({
+        ...data,
+        habits: data.habits
+          .filter((candidate) => candidate.measure !== "health")
+          .map((candidate) => ({ ...candidate, weight: Weight.make(1) }))
+      })
+    )
 
     assert.lengthOf(dash.steps, 0)
     assert.strictEqual(dash.stepGoal, 10000)
+  })
+})
+
+describe("page props", () => {
+  it("every page gets its slice of the loaded data in the user's look", () => {
+    const look = sample.profile.profile.preferences.appearance.look
+    const board = required(sample.boards[0])
+    const archived = {
+      ...sample,
+      catalogue: {
+        ...sample.catalogue,
+        habits: sample.catalogue.habits.map((one) => ({ ...one, archived: one.name === "Stretch" }))
+      }
+    }
+
+    assert.strictEqual(Progress.propsFrom(sample, ProgressUpdate.initial).look, look)
+    assert.isFalse(Habits.propsFrom(archived, HabitsUpdate.initial).habits.some((one) => one.name === "Stretch"))
+    assert.deepInclude(Settings.propsFrom(sample, SettingsUpdate.initial, "https://habits.test"), {
+      origin: "https://habits.test",
+      displayName: "Shane"
+    })
+    assert.strictEqual(Dashboard.propsFrom(sample, DashboardUpdate.initial, board).board, board)
   })
 })

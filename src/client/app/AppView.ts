@@ -9,34 +9,27 @@ import { PhoneShell } from "../components/layout/PhoneShell.ts"
 import { Themed } from "../components/layout/Themed.ts"
 import * as AuthPage from "../pages/auth/AuthPage.ts"
 import * as DashboardPage from "../pages/dashboard/DashboardPage.ts"
+import * as DashboardProps from "../pages/dashboard/props.ts"
 import * as HabitsPage from "../pages/habits/HabitsPage.ts"
+import * as HabitsProps from "../pages/habits/props.ts"
 import * as ProgressPage from "../pages/progress/ProgressPage.ts"
+import * as ProgressProps from "../pages/progress/props.ts"
 import * as SettingsPage from "../pages/settings/SettingsPage.ts"
+import * as SettingsProps from "../pages/settings/props.ts"
 import * as TodayPage from "../pages/today/TodayPage.ts"
+import * as TodayProps from "../pages/today/props.ts"
 import { defaultAppearance } from "../theme/themes.ts"
 import { Message } from "./messages.ts"
 import { isWide } from "./model.ts"
+import { deskItems, deskPageOf, phoneTabs } from "./pages.ts"
 import type { Model, Page, Ready } from "./model.ts"
-import { calendar, dashboardData, progressLanes, recentRates, todayHeader, todayRows } from "./selectors.ts"
 import { currentBoard } from "./update.ts"
-
-const selectorData = (session: Ready) => ({
-  preferences: session.data.profile.profile.preferences,
-  categories: session.data.catalogue.categories,
-  habits: session.data.catalogue.habits,
-  counts: session.data.counts
-})
 
 const today = (h: HtmlBuilder<Message>, session: Ready): Html =>
   h.submodel({
     slotId: "today",
     view: TodayPage.view,
-    model: {
-      ui: session.ui.today,
-      look: session.data.profile.profile.preferences.appearance.look,
-      ...todayHeader(selectorData(session)),
-      rows: todayRows(selectorData(session))
-    },
+    model: TodayProps.propsFrom(session.data, session.ui.today),
     toParentMessage: (message) => Message.GotToday({ message })
   })
 
@@ -44,37 +37,15 @@ const progress = (h: HtmlBuilder<Message>, session: Ready): Html =>
   h.submodel({
     slotId: "progress",
     view: ProgressPage.view,
-    model: {
-      ui: session.ui.progress,
-      look: session.data.profile.profile.preferences.appearance.look,
-      ...calendar(selectorData(session)),
-      categories: progressLanes(selectorData(session))
-    },
+    model: ProgressProps.propsFrom(session.data, session.ui.progress),
     toParentMessage: (message) => Message.GotProgress({ message })
   })
-
-const habitsProps = (session: Ready) => ({
-  ui: session.ui.habits,
-  look: session.data.profile.profile.preferences.appearance.look,
-  categories: session.data.catalogue.categories,
-  habits: session.data.catalogue.habits.filter((habit) => !habit.archived),
-  rates: recentRates(selectorData(session))
-})
-
-const settingsProps = (model: Model, session: Ready) => ({
-  ui: session.ui.settings,
-  preferences: session.data.profile.profile.preferences,
-  tokens: session.data.profile.tokens,
-  displayName: session.data.profile.profile.displayName,
-  username: session.data.profile.profile.username,
-  origin: model.origin
-})
 
 const habits = (h: HtmlBuilder<Message>, session: Ready, wide: boolean): Html =>
   h.submodel({
     slotId: wide ? "habits-desk" : "habits",
     view: wide ? HabitsPage.deskView : HabitsPage.view,
-    model: habitsProps(session),
+    model: HabitsProps.propsFrom(session.data, session.ui.habits),
     toParentMessage: (message) => Message.GotHabits({ message })
   })
 
@@ -82,7 +53,7 @@ const settings = (h: HtmlBuilder<Message>, model: Model, session: Ready, wide: b
   h.submodel({
     slotId: wide ? "settings-desk" : "settings",
     view: wide ? SettingsPage.deskView : SettingsPage.view,
-    model: settingsProps(model, session),
+    model: SettingsProps.propsFrom(session.data, session.ui.settings, model.origin),
     toParentMessage: (message) => Message.GotSettings({ message })
   })
 
@@ -93,12 +64,7 @@ const board = (h: HtmlBuilder<Message>, session: Ready): Html =>
       h.submodel({
         slotId: `board-${current.id}`,
         view: DashboardPage.view,
-        model: {
-          ui: session.ui.dashboard,
-          look: session.data.profile.profile.preferences.appearance.look,
-          board: current,
-          data: dashboardData(selectorData(session))
-        },
+        model: DashboardProps.propsFrom(session.data, session.ui.dashboard, current),
         toParentMessage: (message) => Message.GotDashboard({ message })
       })
   })
@@ -119,13 +85,6 @@ const deskPage = (h: HtmlBuilder<Message>, model: Model, session: Ready): Html =
   return board(h, session)
 }
 
-const phoneTabs = [
-  { value: "today", label: "Today" },
-  { value: "progress", label: "Progress" },
-  { value: "habits", label: "Habits" },
-  { value: "settings", label: "Settings" }
-] as const
-
 const phone = (h: HtmlBuilder<Message>, model: Model, session: Ready): Html =>
   PhoneShell(h, {
     tabs: phoneTabs,
@@ -135,9 +94,9 @@ const phone = (h: HtmlBuilder<Message>, model: Model, session: Ready): Html =>
   })
 
 const navTarget = (value: string): { readonly page: Page; readonly board: string | null } => {
-  if (value === "today" || value === "habits" || value === "settings") return { page: value, board: null }
+  const page = deskPageOf(value)
 
-  return { page: "board", board: value }
+  return page === undefined ? { page: "board", board: value } : { page, board: null }
 }
 
 const desk = (h: HtmlBuilder<Message>, model: Model, session: Ready): Html => {
@@ -149,15 +108,9 @@ const desk = (h: HtmlBuilder<Message>, model: Model, session: Ready): Html => {
   return DeskShell(h, {
     brand: "habits",
     groups: [
-      { title: "Do", items: [{ value: "today", label: "Today" }] },
+      { title: "Do", items: deskItems("Do") },
       { title: "Dashboards", items: session.data.boards.map((item) => ({ value: item.id, label: item.name })) },
-      {
-        title: "Manage",
-        items: [
-          { value: "habits", label: "Habits" },
-          { value: "settings", label: "Settings" }
-        ]
-      }
+      { title: "Manage", items: deskItems("Manage") }
     ],
     active,
     onChoose: (value: string) => {
