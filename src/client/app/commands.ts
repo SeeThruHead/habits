@@ -9,6 +9,7 @@ import { PreferencesPatch } from "../../domains/identity/Preferences.ts"
 import { Day } from "../../kernel/Day.ts"
 import { ApiTokenId, HabitId } from "../../kernel/Ids.ts"
 import { ApiClient, AuthClient } from "../api/ApiClient.ts"
+import { AppVersion } from "../api/AppVersion.ts"
 import { BrowserPush } from "../api/BrowserPush.ts"
 import type { PushState } from "../api/BrowserPush.ts"
 import * as Auth from "../pages/auth/update.ts"
@@ -224,4 +225,9 @@ export const SendTestPush = Command.define("SendTestPush", {
     ),
     Effect.catch((error) => Effect.succeed(pushNote(reason(error))))
   )
+})
+
+export const CheckVersion = Command.define("CheckVersion", {
+  messages: [Message.VersionChecked],
+  execute: Effect.flatMap(AppVersion, (version) => version.reloadIfStale).pipe(Effect.as(Message.VersionChecked()))
 })

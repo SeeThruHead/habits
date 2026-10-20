@@ -22,6 +22,8 @@ export const Message = defineMessageUnion({
   Failed: { error: Schema.String },
   Stale: {},
   Hidden: {},
+  Resumed: {},
+  VersionChecked: {},
   TelemetryFlushed: {},
   DismissedNotice: {},
   Navigated: { page: Page, board: Schema.NullOr(BoardId) },

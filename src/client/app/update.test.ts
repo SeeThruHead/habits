@@ -7,6 +7,7 @@ import { ApiTokenName } from "../../domains/identity/ApiToken.ts"
 import { defaultPreferences } from "../../domains/identity/Preferences.ts"
 import { BoardId, HabitId } from "../../kernel/Ids.ts"
 import { ApiClient, AuthClient } from "../api/ApiClient.ts"
+import { AppVersion } from "../api/AppVersion.ts"
 import { BrowserPush } from "../api/BrowserPush.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
@@ -31,6 +32,7 @@ const required = <A>(value: A | undefined): A => {
 const clients = Layer.mergeAll(
   ApiClient.layer("https://habits.test"),
   AuthClient.layer("https://habits.test"),
+  AppVersion.layer("https://habits.test"),
   BrowserPush.layer,
   OtlpExporter.layerFlusher
 )
@@ -194,6 +196,13 @@ describe("today", () => {
   })
 
   it("when the page is hidden, it sends the traces it is holding before the browser can drop them", () => {
+    const resumed = update(loadedOn(phone), Message.Resumed())
+    const signedOut = update(phone, Message.Resumed())
+
+    assert.deepStrictEqual(names(resumed), ["CheckVersion", "LoadAll"])
+    assert.deepStrictEqual(names(signedOut), ["CheckVersion"])
+    assert.deepStrictEqual(update(resumed.model, Message.VersionChecked()).model, resumed.model)
+
     const hidden = update(loadedOn(phone), Message.Hidden())
 
     assert.deepStrictEqual(names(hidden), ["FlushTelemetry"])

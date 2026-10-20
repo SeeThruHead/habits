@@ -8,6 +8,7 @@ import { applyPatch } from "../../domains/identity/Preferences.ts"
 import type { PreferencesPatch } from "../../domains/identity/Preferences.ts"
 import type { HabitId } from "../../kernel/Ids.ts"
 import type { ApiClient, AuthClient } from "../api/ApiClient.ts"
+import type { AppVersion } from "../api/AppVersion.ts"
 import type { BrowserPush } from "../api/BrowserPush.ts"
 import { adjust, countOn } from "../../domains/tracking/DayCount.ts"
 import * as Auth from "../pages/auth/update.ts"
@@ -21,11 +22,15 @@ import { Message } from "./messages.ts"
 import { isWide, ready } from "./model.ts"
 import type { Data, Model, Ready } from "./model.ts"
 
-export type Return = Update.Return<Model, Message, ApiClient | AuthClient | BrowserPush | OtlpExporter.Flusher>
+export type Return = Update.Return<
+  Model,
+  Message,
+  ApiClient | AuthClient | AppVersion | BrowserPush | OtlpExporter.Flusher
+>
 
 type Step = {
   readonly session: Ready
-  readonly commands?: Update.Commands<Message, ApiClient | AuthClient | BrowserPush | OtlpExporter.Flusher>
+  readonly commands?: Update.Commands<Message, ApiClient | AuthClient | AppVersion | BrowserPush | OtlpExporter.Flusher>
 }
 
 const signedOut = (model: Model): Return => ({
@@ -210,6 +215,11 @@ export const update = (model: Model, message: Message): Return =>
     Stale: () => ({ model, commands: model.session._tag === "Ready" ? [Commands.LoadAll()] : [] }),
     Hidden: () => ({ model, commands: [Commands.FlushTelemetry()] }),
     TelemetryFlushed: () => ({ model }),
+    Resumed: () => ({
+      model,
+      commands: [Commands.CheckVersion(), ...(model.session._tag === "Ready" ? [Commands.LoadAll()] : [])]
+    }),
+    VersionChecked: () => ({ model }),
     Authenticated: () => ({ model: { ...model, session: { _tag: "Loading" } }, commands: [Commands.LoadAll()] }),
     Failed: ({ error }) => ({
       model: { ...model, notice: Option.some(error) },

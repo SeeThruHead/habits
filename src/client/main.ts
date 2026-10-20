@@ -6,6 +6,7 @@ import { Layer, Stream } from "effect"
 import { Runtime } from "foldkit"
 import * as Subscription from "foldkit/subscription"
 import { ApiClient, AuthClient } from "./api/ApiClient.ts"
+import { AppVersion } from "./api/AppVersion.ts"
 import { BrowserPush } from "./api/BrowserPush.ts"
 import * as Telemetry from "./api/Telemetry.ts"
 import { view } from "./app/AppView.ts"
@@ -24,6 +25,17 @@ const subscriptions = Subscription.make<AppModel, Message>()((entry) => ({
       dependenciesToStream: () =>
         Stream.fromEventListener(globalThis, "resize").pipe(
           Stream.map(() => Message.Resized({ width: globalThis.innerWidth }))
+        )
+    }
+  ),
+  visible: entry(
+    {},
+    {
+      modelToDependencies: () => ({}),
+      dependenciesToStream: () =>
+        Stream.fromEventListener(document, "visibilitychange").pipe(
+          Stream.filter(() => document.visibilityState === "visible"),
+          Stream.map(() => Message.Resumed())
         )
     }
   ),
@@ -53,6 +65,7 @@ Runtime.run(
     resources: Layer.mergeAll(
       ApiClient.layer(origin),
       AuthClient.layer(origin),
+      AppVersion.layer(origin),
       BrowserPush.layer,
       Telemetry.layer(origin)
     )
