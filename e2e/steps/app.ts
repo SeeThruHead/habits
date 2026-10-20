@@ -104,6 +104,10 @@ Then("I see {string}", async ({ page }, text: string) => {
   await expect(page.getByText(text).first()).toBeVisible()
 })
 
+Then("I no longer see {string}", async ({ page }, text: string) => {
+  await expect(page.getByText(text)).toHaveCount(0)
+})
+
 Then("the {string} trace reaches the database through {string}", async ({ traces }, root: string, action: string) => {
   const trace = await traces.expectTrace(root, [action, "sql.transaction", "sqlite"])
   const span = trace.spans.find((candidate) => candidate.attributes["action"] === action)

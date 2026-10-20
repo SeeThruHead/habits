@@ -218,6 +218,27 @@ describe("preferences and progress", () => {
     )
     expect(settingsAfter(named, Settings.Message.PressedLogOut()).outMessage).toEqual(Settings.OutMessage.LogOut())
   })
+  it("turning notifications on or off shows a check until the browser answers, and a test shows its outcome", () => {
+    const early = settingsAfter(Settings.initial, Settings.Message.PressedEnablePush())
+    expect(early.outMessage).toBeUndefined()
+    expect(Option.getOrThrow(early.model.pushNote)).toMatch(/Still checking/)
+    const checked = settingsAfter(Settings.initial, Settings.Message.GotPushCheck({ state: "off", key: "BKey" })).model
+    expect(checked.push).toBe("off")
+    const enabling = settingsAfter(checked, Settings.Message.PressedEnablePush())
+    expect(enabling.model.push).toBe("checking")
+    expect(enabling.outMessage).toEqual(Settings.OutMessage.EnablePush({ key: "BKey" }))
+    const on = settingsAfter(enabling.model, Settings.Message.GotPushState({ state: "on", note: Option.none() })).model
+    expect(on.push).toBe("on")
+    const testing = settingsAfter(on, Settings.Message.PressedTestPush())
+    expect(testing.outMessage).toEqual(Settings.OutMessage.SendTestPush())
+    expect(Option.getOrThrow(testing.model.pushNote)).toBe("Sending…")
+    const sent = settingsAfter(testing.model, Settings.Message.GotPushNote({ note: "Sent" })).model
+    expect(sent.push).toBe("on")
+    expect(Option.getOrThrow(sent.pushNote)).toBe("Sent")
+    const disabling = settingsAfter(testing.model, Settings.Message.PressedDisablePush())
+    expect(disabling.outMessage).toEqual(Settings.OutMessage.DisablePush())
+    expect(Option.isNone(disabling.model.pushNote)).toBe(true)
+  })
 })
 
 const keyOutcomes: { readonly [key: string]: Today.OutMessage | undefined } = {

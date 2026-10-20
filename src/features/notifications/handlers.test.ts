@@ -16,8 +16,7 @@ import { Notifications } from "../../domains/notifications/Notifications.ts"
 import { NoticeBody, PushKey, testNotice } from "../../domains/notifications/Push.ts"
 import { Outbox } from "../../framework/Outbox.ts"
 import { PushDeviceId } from "../../kernel/Ids.ts"
-import { getProfile } from "../account/handlers.ts"
-import { disablePush, enablePush, sendTestNotification } from "./handlers.ts"
+import { disablePush, enablePush, getPushKey, sendTestNotification } from "./handlers.ts"
 
 const lastErrors = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
@@ -59,12 +58,16 @@ describe("notifications handlers", () => {
     }).pipe(Effect.provide(TestServices))
   )
 
-  it.effect("the profile carries the key browsers subscribe with, and it survives a restart", () =>
+  it.effect("browsers get the key to subscribe with, the same after a restart, and learn whether they are known", () =>
     Effect.gen(function* () {
       yield* atNow
       const run = asActor(yield* signedIn)
+      const phone = yield* browserAt("https://web.push.apple.com/phone")
 
-      const profile = yield* getProfile.run({}).pipe(run)
+      const fresh = yield* getPushKey.run({ endpoint: phone.endpoint }).pipe(run)
+      yield* enablePush.run(phone).pipe(run)
+      const known = yield* getPushKey.run({ endpoint: phone.endpoint }).pipe(run)
+      const anonymous = yield* getPushKey.run({}).pipe(run)
       const restarted = yield* Effect.provide(
         Effect.gen(function* () {
           return yield* Notifications
@@ -72,7 +75,10 @@ describe("notifications handlers", () => {
         Notifications.layer
       )
 
-      assert.strictEqual(profile.pushKey, restarted.publicKey)
+      assert.isFalse(fresh.known)
+      assert.isTrue(known.known)
+      assert.isFalse(anonymous.known)
+      assert.strictEqual(fresh.key, restarted.publicKey)
       assert.strictEqual(yield* rowCount("notifications_vapid"), 1)
     }).pipe(Effect.provide(TestServices))
   )

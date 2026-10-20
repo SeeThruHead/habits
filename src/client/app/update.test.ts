@@ -7,6 +7,7 @@ import { ApiTokenName } from "../../domains/identity/ApiToken.ts"
 import { defaultPreferences } from "../../domains/identity/Preferences.ts"
 import { BoardId, HabitId } from "../../kernel/Ids.ts"
 import { ApiClient, AuthClient } from "../api/ApiClient.ts"
+import { BrowserPush } from "../api/BrowserPush.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
 import * as Habits from "../pages/habits/update.ts"
@@ -30,6 +31,7 @@ const required = <A>(value: A | undefined): A => {
 const clients = Layer.mergeAll(
   ApiClient.layer("https://habits.test"),
   AuthClient.layer("https://habits.test"),
+  BrowserPush.layer,
   OtlpExporter.layerFlusher
 )
 
@@ -293,6 +295,22 @@ describe("habits", () => {
 })
 
 describe("settings", () => {
+  it("checks notifications once the first load lands, and sends the browser's answers to the server", () => {
+    const first = update(phone, Message.Loaded({ data }))
+    const again = update(first.model, Message.Loaded({ data }))
+    const checked = update(
+      first.model,
+      Message.GotSettings({ message: Settings.Message.GotPushCheck({ state: "off", key: "BKey" }) })
+    ).model
+    const settings = (message: Settings.Message) => update(checked, Message.GotSettings({ message }))
+
+    assert.deepStrictEqual(names(first), ["CheckPush"])
+    assert.deepStrictEqual(names(again), [])
+    assert.deepStrictEqual(names(settings(Settings.Message.PressedEnablePush())), ["EnablePush"])
+    assert.deepStrictEqual(names(settings(Settings.Message.PressedDisablePush())), ["DisablePush"])
+    assert.deepStrictEqual(names(settings(Settings.Message.PressedTestPush())), ["SendTestPush"])
+  })
+
   it("a new palette applies at once and is saved", () => {
     const chosen = update(
       loadedOn(phone),

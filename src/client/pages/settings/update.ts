@@ -13,16 +13,27 @@ import {
 } from "../../../domains/identity/Preferences.ts"
 import type { Preferences } from "../../../domains/identity/Preferences.ts"
 import { DayCutoffHour } from "../../../kernel/Day.ts"
+import { PushState } from "../../api/BrowserPush.ts"
 import { ApiTokenId } from "../../../kernel/Ids.ts"
 
 export const Model = Schema.Struct({
   tokenName: Schema.String,
   secret: Schema.Option(Schema.String),
-  error: Schema.Option(Schema.String)
+  error: Schema.Option(Schema.String),
+  push: PushState,
+  pushKey: Schema.NullOr(Schema.String),
+  pushNote: Schema.Option(Schema.String)
 })
 export type Model = typeof Model.Type
 
-export const initial: Model = { tokenName: "", secret: Option.none(), error: Option.none() }
+export const initial: Model = {
+  tokenName: "",
+  secret: Option.none(),
+  error: Option.none(),
+  push: "checking",
+  pushKey: null,
+  pushNote: Option.none()
+}
 
 export const Message = defineMessageUnion({
   ChoseLook: { look: Look },
@@ -38,7 +49,13 @@ export const Message = defineMessageUnion({
   RevokedToken: { id: ApiTokenId },
   DismissedSecret: {},
   ReceivedSecret: { secret: Schema.String },
-  PressedLogOut: {}
+  PressedLogOut: {},
+  PressedEnablePush: {},
+  PressedDisablePush: {},
+  PressedTestPush: {},
+  GotPushCheck: { state: PushState, key: Schema.String },
+  GotPushState: { state: PushState, note: Schema.Option(Schema.String) },
+  GotPushNote: { note: Schema.String }
 })
 export type Message = typeof Message.Type
 
@@ -46,7 +63,10 @@ export const OutMessage = defineMessageUnion({
   UpdatePreferences: { patch: PreferencesPatch },
   CreateToken: { name: ApiTokenName },
   RevokeToken: { id: ApiTokenId },
-  LogOut: {}
+  LogOut: {},
+  EnablePush: { key: Schema.String },
+  DisablePush: {},
+  SendTestPush: {}
 })
 export type OutMessage = typeof OutMessage.Type
 
@@ -76,6 +96,14 @@ const createdToken = (model: Model): Return =>
     })
   })
 
+const enablePush = (model: Model): Return =>
+  model.pushKey === null
+    ? { model: { ...model, pushNote: Option.some("Still checking this device. Try again in a moment.") } }
+    : {
+        model: { ...model, push: "checking", pushNote: Option.none() },
+        outMessage: OutMessage.EnablePush({ key: model.pushKey })
+      }
+
 export const update = (model: Model, message: Message, preferences: Preferences): Return =>
   Message.match<Return>(message, {
     ChoseLook: ({ look }) => patch(model, { appearance: { ...preferences.appearance, look } }),
@@ -99,5 +127,17 @@ export const update = (model: Model, message: Message, preferences: Preferences)
     RevokedToken: ({ id }) => ({ model, outMessage: OutMessage.RevokeToken({ id }) }),
     DismissedSecret: () => ({ model: { ...model, secret: Option.none() } }),
     ReceivedSecret: ({ secret }) => ({ model: { ...model, secret: Option.some(secret) } }),
-    PressedLogOut: () => ({ model, outMessage: OutMessage.LogOut() })
+    PressedLogOut: () => ({ model, outMessage: OutMessage.LogOut() }),
+    PressedEnablePush: () => enablePush(model),
+    PressedDisablePush: () => ({
+      model: { ...model, push: "checking", pushNote: Option.none() },
+      outMessage: OutMessage.DisablePush()
+    }),
+    PressedTestPush: () => ({
+      model: { ...model, pushNote: Option.some("Sending…") },
+      outMessage: OutMessage.SendTestPush()
+    }),
+    GotPushCheck: ({ state, key }) => ({ model: { ...model, push: state, pushKey: key } }),
+    GotPushState: ({ state, note }) => ({ model: { ...model, push: state, pushNote: note } }),
+    GotPushNote: ({ note }) => ({ model: { ...model, pushNote: Option.some(note) } })
   })

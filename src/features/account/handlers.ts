@@ -1,6 +1,5 @@
 import { Effect } from "effect"
 import { Identity } from "../../domains/identity/Identity.ts"
-import { Notifications } from "../../domains/notifications/Notifications.ts"
 import * as Handler from "../../framework/Handler.ts"
 import { Actor } from "../../kernel/Actor.ts"
 import { CreateApiToken, GetProfile, RevokeApiToken, UpdatePreferences } from "./contract.ts"
@@ -10,13 +9,12 @@ export const getProfile = Handler.make(
   Effect.fnUntraced(function* (input) {
     const actor = yield* Actor
     const identity = yield* Identity
-    const notifications = yield* Notifications
 
     const profile = yield* identity.profile(actor.userId)
     const today = yield* identity.today(actor.userId)
     const tokens = input.withTokens === true ? yield* identity.listApiTokens(actor.userId) : []
 
-    return { profile, today, tokens, pushKey: notifications.publicKey }
+    return { profile, today, tokens }
   })
 )
 

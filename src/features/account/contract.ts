@@ -2,7 +2,6 @@ import { Schema } from "effect"
 import { Profile } from "../../domains/identity/Account.ts"
 import { ApiTokenName, ApiTokenNotFound, ApiTokenSummary, Secret } from "../../domains/identity/ApiToken.ts"
 import { Preferences, PreferencesPatch } from "../../domains/identity/Preferences.ts"
-import { VapidPublicKey } from "../../domains/notifications/Push.ts"
 import * as Action from "../../framework/Action.ts"
 import { Day } from "../../kernel/Day.ts"
 import { ApiTokenId } from "../../kernel/Ids.ts"
@@ -10,14 +9,13 @@ import { ApiTokenId } from "../../kernel/Ids.ts"
 export const ProfileView = Schema.Struct({
   profile: Profile,
   today: Day,
-  tokens: Schema.Array(ApiTokenSummary),
-  pushKey: VapidPublicKey
+  tokens: Schema.Array(ApiTokenSummary)
 })
 export type ProfileView = typeof ProfileView.Type
 
 export const GetProfile = Action.query("GetProfile", {
   description:
-    "Who is signed in, their preferences, today's date in their time zone, the key browsers subscribe to notifications with, and optionally their agent tokens.",
+    "Who is signed in, their preferences, today's date in their time zone, and optionally their agent tokens.",
   input: { withTokens: Schema.optionalKey(Schema.Boolean) },
   success: ProfileView,
   error: Schema.Never

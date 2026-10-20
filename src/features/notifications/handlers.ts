@@ -4,7 +4,21 @@ import { NoPushDevices, testNotice } from "../../domains/notifications/Push.ts"
 import * as Handler from "../../framework/Handler.ts"
 import { Outbox } from "../../framework/Outbox.ts"
 import { Actor } from "../../kernel/Actor.ts"
-import { DisablePush, EnablePush, SendTestNotification } from "./contract.ts"
+import { DisablePush, EnablePush, GetPushKey, SendTestNotification } from "./contract.ts"
+
+export const getPushKey = Handler.make(
+  GetPushKey,
+  Effect.fnUntraced(function* (input) {
+    const actor = yield* Actor
+    const notifications = yield* Notifications
+    const devices = yield* notifications.devices(actor.userId)
+
+    return {
+      key: notifications.publicKey,
+      known: devices.some((device) => device.subscription.endpoint === input.endpoint)
+    }
+  })
+)
 
 export const enablePush = Handler.make(
   EnablePush,

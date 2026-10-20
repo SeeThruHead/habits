@@ -8,6 +8,7 @@ import { applyPatch } from "../../domains/identity/Preferences.ts"
 import type { PreferencesPatch } from "../../domains/identity/Preferences.ts"
 import type { HabitId } from "../../kernel/Ids.ts"
 import type { ApiClient, AuthClient } from "../api/ApiClient.ts"
+import type { BrowserPush } from "../api/BrowserPush.ts"
 import { adjust, countOn } from "../../domains/tracking/DayCount.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
@@ -20,11 +21,11 @@ import { Message } from "./messages.ts"
 import { isWide, ready } from "./model.ts"
 import type { Data, Model, Ready } from "./model.ts"
 
-export type Return = Update.Return<Model, Message, ApiClient | AuthClient | OtlpExporter.Flusher>
+export type Return = Update.Return<Model, Message, ApiClient | AuthClient | BrowserPush | OtlpExporter.Flusher>
 
 type Step = {
   readonly session: Ready
-  readonly commands?: Update.Commands<Message, ApiClient | AuthClient | OtlpExporter.Flusher>
+  readonly commands?: Update.Commands<Message, ApiClient | AuthClient | BrowserPush | OtlpExporter.Flusher>
 }
 
 const signedOut = (model: Model): Return => ({
@@ -69,7 +70,8 @@ const loaded = (model: Model, data: Data): Return => ({
     ...model,
     notice: Option.none(),
     session: model.session._tag === "Ready" ? { ...model.session, data } : ready(data, isWide(model))
-  }
+  },
+  commands: model.session._tag === "Ready" ? [] : [Commands.CheckPush()]
 })
 
 const auth = (model: Model, message: Auth.Message): Return => {
@@ -158,7 +160,10 @@ const settings = (session: Ready, message: Settings.Message): Step => {
       })),
       commands: [Commands.RevokeToken({ tokenId: id })]
     }),
-    LogOut: () => ({ session: base, commands: [Commands.LogOut()] })
+    LogOut: () => ({ session: base, commands: [Commands.LogOut()] }),
+    EnablePush: ({ key }) => ({ session: base, commands: [Commands.EnablePush({ key })] }),
+    DisablePush: () => ({ session: base, commands: [Commands.DisablePush()] }),
+    SendTestPush: () => ({ session: base, commands: [Commands.SendTestPush()] })
   })
 }
 

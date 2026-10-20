@@ -9,7 +9,6 @@ import type { Board } from "../../domains/dashboards/Board.ts"
 import { DisplayName, Username } from "../../domains/identity/Account.ts"
 import { ApiTokenName } from "../../domains/identity/ApiToken.ts"
 import { defaultPreferences } from "../../domains/identity/Preferences.ts"
-import { VapidPublicKey } from "../../domains/notifications/Push.ts"
 import type { Appearance } from "../../domains/identity/Preferences.ts"
 import { Count } from "../../domains/tracking/DayCount.ts"
 import type { DayCount } from "../../domains/tracking/DayCount.ts"
@@ -183,9 +182,6 @@ export const data = (
       preferences: { ...defaultPreferences, appearance }
     },
     today,
-    pushKey: VapidPublicKey.make(
-      "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U"
-    ),
     tokens: [
       {
         id: ApiTokenId.make(uuid("d", 1)),

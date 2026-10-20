@@ -110,6 +110,10 @@ RPC and MCP are generated from the same contracts and the same handlers, so the 
 
 Anything that talks to the outside world after an action (Web Push) is written as an outbox row inside the handler's transaction. The worker (`Workers` in `app/Routes.ts`, started only by the server, never in tests) delivers rows after commit and every 30 seconds, outside any transaction, and records each attempt with exponential backoff, giving up after 8 attempts. It only executes rows a handler explicitly wrote; it never decides what to do. Tests call `deliverDue` directly.
 
+### Notifications
+
+Web Push, with no third-party service in between. The server makes one P-256 VAPID key pair on first start and keeps it in `notifications_vapid`. A browser asks `GetPushKey` for the public half, subscribes through its own push service (Apple, Google, Mozilla), and hands the subscription to `EnablePush`, which stores it in `notifications_devices`. Sending a notification is an outbox row per device; the deliverer encrypts the payload (RFC 8291, `aes128gcm`), signs a VAPID token (RFC 8292) and posts it to the device's endpoint. A 404 or 410 means the browser dropped the subscription, so the device row goes; anything else that is not a 2xx is retried. `public/sw.js` is the service worker: it shows each push and opens the app when one is tapped, and does nothing else (no caching). On an iPhone this only works from the Home Screen app, and only after a tap on "Turn on" in Settings, because iOS asks for permission then.
+
 ### Client
 
 One PWA. FoldKit (Elm architecture on Effect v4), styled with StyleX. Features call RPC procedures from FoldKit Commands with the typed `RpcClient`; `app/Api.ts` is the client's whole view of the server. Logging writes entries to IndexedDB first and syncs them with one RPC.

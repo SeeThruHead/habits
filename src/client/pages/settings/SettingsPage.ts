@@ -18,6 +18,7 @@ import { SecretBox } from "../../components/settings/SecretBox.ts"
 import { SettingControls, SettingRow, SettingText, SettingValue } from "../../components/settings/SettingRow.ts"
 import type { ApiTokenSummary } from "../../../domains/identity/ApiToken.ts"
 import type { Preferences, Reminder, ReminderSlot } from "../../../domains/identity/Preferences.ts"
+import type { PushState } from "../../api/BrowserPush.ts"
 import { looks, palettes } from "../../theme/themes.ts"
 import { Message } from "./update.ts"
 import type { Model } from "./update.ts"
@@ -147,6 +148,48 @@ const away = (h: HtmlBuilder<Message>, props: Props): Html =>
     })
   ])
 
+const pushHints: { readonly [state in PushState]: string } = {
+  checking: "Checking this device…",
+  unsupported: "Open habits from your Home Screen icon to get them",
+  off: "Off on this device",
+  blocked: "Blocked in your phone's Settings",
+  on: "On for this device"
+}
+
+const pushControls = (h: HtmlBuilder<Message>, state: PushState): ReadonlyArray<Html> => {
+  if (state === "off") return [Button(h, { label: "Turn on", onPress: Message.PressedEnablePush() })]
+  if (state === "blocked")
+    return [Button(h, { label: "Try again", onPress: Message.PressedEnablePush(), tone: "quiet" })]
+  if (state === "on") return [Button(h, { label: "Turn off", onPress: Message.PressedDisablePush(), tone: "quiet" })]
+
+  return []
+}
+
+const notifications = (h: HtmlBuilder<Message>, props: Props): Html =>
+  group(h, props, "Notifications", [
+    SettingRow(h, {
+      first: true,
+      children: [
+        SettingText(h, { label: "This device", hint: pushHints[props.ui.push] }),
+        ...pushControls(h, props.ui.push)
+      ]
+    }),
+    ...(props.ui.push === "on"
+      ? [
+          SettingRow(h, {
+            children: [
+              SettingText(h, { label: "Test notification", hint: "Goes to every device that has them on" }),
+              Button(h, { label: "Send a test", onPress: Message.PressedTestPush(), tone: "quiet" })
+            ]
+          })
+        ]
+      : []),
+    ...Option.match(props.ui.pushNote, {
+      onNone: () => [],
+      onSome: (text) => [SettingRow(h, { children: [SettingText(h, { label: text })] })]
+    })
+  ])
+
 const reminderRow = (h: HtmlBuilder<Message>, reminder: Reminder, first: boolean): Html =>
   SettingRow(h, {
     first,
@@ -248,6 +291,7 @@ export const page = (props: Props, h: HtmlBuilder<Message>): Html =>
       appearance(h, props),
       day(h, props),
       away(h, props),
+      notifications(h, props),
       reminders(h, props),
       agents(h, props),
       account(h, props)
@@ -264,7 +308,10 @@ export const deskPage = (props: Props, h: HtmlBuilder<Message>): Html =>
         gap: 28,
         children: [
           Stack(h, { gap: 0, children: [appearance(h, props), agents(h, props)] }),
-          Stack(h, { gap: 0, children: [day(h, props), away(h, props), reminders(h, props), account(h, props)] })
+          Stack(h, {
+            gap: 0,
+            children: [day(h, props), away(h, props), notifications(h, props), reminders(h, props), account(h, props)]
+          })
         ]
       })
     ]

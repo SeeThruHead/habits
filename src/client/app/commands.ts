@@ -1,4 +1,4 @@
-import { Duration, Effect, Schema } from "effect"
+import { Duration, Effect, Option, Schema } from "effect"
 import { OtlpExporter } from "effect/observability"
 import * as Command from "foldkit/command"
 import { CategoryFields } from "../../domains/catalogue/Category.ts"
@@ -9,7 +9,10 @@ import { PreferencesPatch } from "../../domains/identity/Preferences.ts"
 import { Day } from "../../kernel/Day.ts"
 import { ApiTokenId, HabitId } from "../../kernel/Ids.ts"
 import { ApiClient, AuthClient } from "../api/ApiClient.ts"
+import { BrowserPush } from "../api/BrowserPush.ts"
+import type { PushState } from "../api/BrowserPush.ts"
 import * as Auth from "../pages/auth/update.ts"
+import * as Settings from "../pages/settings/update.ts"
 import { Message } from "./messages.ts"
 
 const reason = (error: unknown): string => {
@@ -153,5 +156,72 @@ export const FlushTelemetry = Command.define("FlushTelemetry", {
   execute: Effect.flatMap(OtlpExporter.Flusher, (flusher) => flusher.flush).pipe(
     Effect.timeoutOption(Duration.seconds(2)),
     Effect.as(Message.TelemetryFlushed())
+  )
+})
+
+const pushState = (state: PushState, note?: string) =>
+  Message.GotSettings({ message: Settings.Message.GotPushState({ state, note: Option.fromNullishOr(note) }) })
+
+const pushNote = (note: string) => Message.GotSettings({ message: Settings.Message.GotPushNote({ note }) })
+
+const refusals: { readonly [state in PushState]: string } = {
+  checking: "Try again in a moment.",
+  unsupported: "This browser can't show notifications. On an iPhone, open habits from its Home Screen icon.",
+  off: "Notifications weren't allowed.",
+  blocked: "Notifications are blocked. Allow them for habits in your phone's Settings, then try again.",
+  on: "Notifications are on for this device."
+}
+
+export const CheckPush = Command.define("CheckPush", {
+  messages: [Message.GotSettings],
+  execute: Effect.gen(function* () {
+    const browser = yield* BrowserPush
+    const api = yield* ApiClient
+    const { state, subscription } = yield* browser.current
+    const endpoint = Option.map(subscription, (found) => found.endpoint)
+    const { key, known } = yield* api.GetPushKey(
+      Option.match(endpoint, { onNone: () => ({}), onSome: (at) => ({ endpoint: at }) })
+    )
+    if (Option.isSome(subscription) && !known) yield* api.EnablePush(subscription.value)
+
+    return Message.GotSettings({ message: Settings.Message.GotPushCheck({ state, key }) })
+  }).pipe(Effect.catch((error) => Effect.succeed(pushState("unsupported", reason(error)))))
+})
+
+export const EnablePush = Command.define("EnablePush", {
+  args: { key: Schema.String },
+  messages: [Message.GotSettings],
+  execute: ({ key }) =>
+    Effect.gen(function* () {
+      const browser = yield* BrowserPush
+      const api = yield* ApiClient
+      const enabled = yield* browser.enable(key)
+      if (enabled._tag === "Refused") return pushState(enabled.state, refusals[enabled.state])
+
+      yield* api.EnablePush(enabled.subscription)
+
+      return pushState("on", "Notifications are on for this device. Send a test to check.")
+    }).pipe(Effect.catch((error) => Effect.succeed(pushState("off", reason(error)))))
+})
+
+export const DisablePush = Command.define("DisablePush", {
+  messages: [Message.GotSettings],
+  execute: Effect.gen(function* () {
+    const browser = yield* BrowserPush
+    const api = yield* ApiClient
+    const endpoint = yield* browser.disable
+    if (Option.isSome(endpoint)) yield* api.DisablePush({ endpoint: endpoint.value })
+
+    return pushState("off", "Notifications are off for this device.")
+  }).pipe(Effect.catch((error) => Effect.succeed(pushState("off", reason(error)))))
+})
+
+export const SendTestPush = Command.define("SendTestPush", {
+  messages: [Message.GotSettings],
+  execute: Effect.flatMap(ApiClient, (api) => api.SendTestNotification({})).pipe(
+    Effect.map(({ devices }) =>
+      pushNote(`Sent to ${devices} ${devices === 1 ? "device" : "devices"}. It should arrive in a few seconds.`)
+    ),
+    Effect.catch((error) => Effect.succeed(pushNote(reason(error))))
   )
 })
