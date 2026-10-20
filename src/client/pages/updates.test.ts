@@ -273,7 +273,8 @@ describe("today gestures", () => {
   it("distinguishes taps, holds, cancelled presses, and stale timer callbacks", () => {
     expect(Today.isHolding(press.model, id)).toBe(true)
     expect(Today.isHolding(press.model, other.id)).toBe(false)
-    expect(Today.update(press.model, Today.Message.ReleasedRow({ id })).outMessage).toEqual(
+    expect(Today.update(press.model, Today.Message.ReleasedRow({ id })).outMessage).toBeUndefined()
+    expect(Today.update(press.model, Today.Message.TappedRow({ id, avoid: false })).outMessage).toEqual(
       Today.OutMessage.Logged({ id })
     )
     expect(Today.update(Today.initial, Today.Message.ReleasedRow({ id })).outMessage).toBeUndefined()

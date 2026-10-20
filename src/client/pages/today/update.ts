@@ -17,6 +17,7 @@ export const Message = defineMessageUnion({
   PressedRow: { id: HabitId, at: Schema.Finite, avoid: Schema.Boolean },
   HeldRow: { id: HabitId, startedAt: Schema.Finite },
   ReleasedRow: { id: HabitId },
+  TappedRow: { id: HabitId, avoid: Schema.Boolean },
   LeftRow: { id: HabitId },
   KeyedRow: { id: HabitId, key: Schema.String, avoid: Schema.Boolean },
   PressedAddHabit: {}
@@ -59,11 +60,16 @@ const held = (model: Model, id: HabitId, startedAt: number): Return => {
   return { model: { press: Option.some({ id, startedAt, fired: true, avoid }) }, outMessage: holdOutcome(avoid, id) }
 }
 
-const isTap = (model: Model, id: HabitId): boolean =>
-  Option.exists(pressing(model, id), (press) => !press.fired && !press.avoid)
+const wasHeld = (model: Model, id: HabitId): boolean => Option.exists(pressing(model, id), (press) => press.fired)
 
-const release = (model: Model, id: HabitId): Return =>
-  isTap(model, id) ? { model: released, outMessage: OutMessage.Logged({ id }) } : { model: released }
+const release = (model: Model, id: HabitId): Return => ({ model: wasHeld(model, id) ? model : released })
+
+const tapped = (model: Model, id: HabitId, avoid: boolean): Return => {
+  if (wasHeld(model, id)) return { model: released }
+  if (avoid) return { model: released }
+
+  return { model: released, outMessage: OutMessage.Logged({ id }) }
+}
 
 const keyed = (model: Model, id: HabitId, key: string, avoid: boolean): Return => {
   if (key === "Enter" || key === " ")
@@ -81,6 +87,7 @@ export const update = (model: Model, message: Message): Return =>
     }),
     HeldRow: ({ id, startedAt }) => held(model, id, startedAt),
     ReleasedRow: ({ id }) => release(model, id),
+    TappedRow: ({ id, avoid }) => tapped(model, id, avoid),
     LeftRow: () => ({ model: released }),
     KeyedRow: ({ id, key, avoid }) => keyed(model, id, key, avoid),
     PressedAddHabit: () => ({ model, outMessage: OutMessage.AddHabit() })

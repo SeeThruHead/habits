@@ -46,3 +46,28 @@ describe("holding a row", () => {
     })
   )
 })
+
+describe("tapping a row", () => {
+  it("only the browser's tap logs, so lifting a finger after a scroll or a drag logs nothing", () => {
+    const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: false })).model
+    const lifted = update(pressed, Message.ReleasedRow({ id }))
+
+    assert.isUndefined(lifted.outMessage)
+    assert.deepStrictEqual(
+      update(lifted.model, Message.TappedRow({ id, avoid: false })).outMessage,
+      OutMessage.Logged({ id })
+    )
+    assert.isUndefined(update(update(pressed, Message.LeftRow({ id })).model, Message.ReleasedRow({ id })).outMessage)
+  })
+
+  it("the tap that ends a hold, and any tap on an avoided habit, log nothing", () => {
+    const pressed = update(initial, Message.PressedRow({ id, at: 1000, avoid: false })).model
+    const held = update(pressed, Message.HeldRow({ id, startedAt: 1000 })).model
+    const lifted = update(held, Message.ReleasedRow({ id })).model
+    const after = update(lifted, Message.TappedRow({ id, avoid: false }))
+
+    assert.isUndefined(after.outMessage)
+    assert.deepStrictEqual(after.model, initial)
+    assert.isUndefined(update(initial, Message.TappedRow({ id, avoid: true })).outMessage)
+  })
+})

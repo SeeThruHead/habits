@@ -84,6 +84,7 @@ const habitRow = (h: HtmlBuilder<Message>, model: Props, row: Row, first: boolea
     holding: isHolding(model.ui, row.id),
     onPress: (at) => Message.PressedRow({ id: row.id, at, avoid: row.kind === "avoid" }),
     onRelease: Message.ReleasedRow({ id: row.id }),
+    onTap: Message.TappedRow({ id: row.id, avoid: row.kind === "avoid" }),
     onLeave: Message.LeftRow({ id: row.id }),
     onKey: (key) => Message.KeyedRow({ id: row.id, key, avoid: row.kind === "avoid" }),
     children: [

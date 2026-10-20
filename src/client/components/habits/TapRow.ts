@@ -85,6 +85,7 @@ export type TapRowProps<M> = {
   readonly holding: boolean
   readonly onPress: (at: number) => M
   readonly onRelease: M
+  readonly onTap: M
   readonly onLeave: M
   readonly onKey: (key: string) => M
   readonly children: ReadonlyArray<Html>
@@ -116,6 +117,7 @@ export const TapRow = <M>(h: HtmlBuilder<M>, props: TapRowProps<M>): Html =>
       h.OnPointerDown(primary(props.onPress)),
       h.OnPointerUp(() => Option.some(props.onRelease)),
       h.OnPointerLeave(() => Option.some(props.onLeave)),
+      h.OnClick(props.onTap),
       h.OnKeyDown(props.onKey)
     ],
     [h.div(sx(h, styles.holdFill, props.holding && styles.holding), []), ...props.children]

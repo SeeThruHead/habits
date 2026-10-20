@@ -135,7 +135,8 @@ describe("today", () => {
   it("a tap counts straight away and is sent to the server", () => {
     const tapped = run(loadedOn(phone), [
       Message.GotToday({ message: Today.Message.PressedRow({ id: stretch.id, at: 0, avoid: false }) }),
-      Message.GotToday({ message: Today.Message.ReleasedRow({ id: stretch.id }) })
+      Message.GotToday({ message: Today.Message.ReleasedRow({ id: stretch.id }) }),
+      Message.GotToday({ message: Today.Message.TappedRow({ id: stretch.id, avoid: false }) })
     ])
 
     assert.strictEqual(valueOf(tapped.model, "Stretch"), 1)
