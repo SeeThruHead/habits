@@ -16,6 +16,7 @@ const Report = Schema.fromJsonString(
 const expected = [
   "casts.ts house(no-casts) 1",
   "comments.ts house(no-comments) 1",
+  "days.ts house(days-from-clock) 3",
   "deterministic.ts house(deterministic) 1",
   "deterministic.ts house(deterministic) 1",
   "deterministic.ts house(deterministic) 1",
@@ -36,6 +37,7 @@ const expected = [
   "src/client/pages/today/TodayPage.ts house(boundaries) 4",
   "src/domains/catalogue/Catalogue.ts house(boundaries) 1",
   "src/domains/catalogue/Catalogue.ts house(boundaries) 2",
+  "src/domains/catalogue/migrations.ts house(days-from-clock) 5",
   "src/domains/tracking/Streak.ts house(boundaries) 2",
   "src/features/log/handlers.ts house(boundaries) 1"
 ]

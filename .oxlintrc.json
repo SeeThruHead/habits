@@ -20,6 +20,7 @@
     "house/no-multiline-logical": "error",
     "house/no-casts": "error",
     "house/deterministic": "error",
+    "house/days-from-clock": "error",
     "house/run-at-entry-only": "error",
     "house/no-gen-wrapper": "error",
     "house/boundaries": "error",

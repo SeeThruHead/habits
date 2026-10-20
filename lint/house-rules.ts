@@ -230,6 +230,33 @@ const runtimes = new Set(["Effect", "BunRuntime", "NodeRuntime"])
 
 const nondeterministic = new Set(["Date.now", "Math.random", "crypto.randomUUID"])
 
+const dayFormatters = new Set(["formatIsoDate", "formatIsoDateUtc"])
+
+const sqlDateFunctions = /\b(substr|substring|date|datetime|strftime|julianday)\s*\(/i
+
+const ownsDays = (file: string): boolean => posix(file).endsWith("src/kernel/Day.ts")
+
+const shippedBefore = "2026102000"
+
+const migrationKey = (node: unknown): string | undefined => {
+  if (!isNode(node)) return undefined
+  const key = field(node, "type") === "Property" ? stringValue(field(node, "key")) : undefined
+
+  return key ?? migrationKey(field(node, "parent"))
+}
+
+const isShippedMigration = (node: unknown): boolean => {
+  const key = migrationKey(node)
+
+  return key !== undefined && /^\d{10}_/.test(key) && key < shippedBefore
+}
+
+const templateText = (node: unknown): string => {
+  const quasis = field(field(node, "quasi"), "quasis")
+
+  return Array.isArray(quasis) ? quasis.map((quasi) => String(field(field(quasi, "value"), "raw") ?? "")).join(" ") : ""
+}
+
 const rules: Readonly<Record<string, Rule>> = {
   "no-loops": rule((context) => {
     const report = reportAll(context, "no loops; use Array methods, Effect.forEach or recursion")
@@ -327,6 +354,28 @@ const rules: Readonly<Record<string, Rule>> = {
       if (!nondeterministic.has(`${parts.object}.${parts.property}`)) return
 
       context.report({ node, message: "use the Clock and Crypto services so time and randomness stay deterministic" })
+    }
+  })),
+
+  "days-from-clock": rule((context) => ({
+    MemberExpression: (node) => {
+      if (!dayFormatters.has(memberParts(node).property ?? "")) return
+      if (ownsDays(context.filename)) return
+
+      context.report({
+        node,
+        message: "a Day comes only from dayOf with the user's time zone and cutoff, never a UTC date"
+      })
+    },
+    TaggedTemplateExpression: (node) => {
+      if (nameOf(field(node, "tag")) !== "sql") return
+      if (!sqlDateFunctions.test(templateText(node))) return
+      if (isShippedMigration(node)) return
+
+      context.report({
+        node,
+        message: "SQL must not turn timestamps into days; compute the Day with dayOf in TypeScript"
+      })
     }
   })),
 

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { asActor, atNow, signedIn, TestServices } from "../../../test/support.ts"
+import { asActor, at, atNow, signedIn, TestServices } from "../../../test/support.ts"
 import { CategoryName } from "../../domains/catalogue/Category.ts"
 import { HabitName, PerWeek, Target, Unit } from "../../domains/catalogue/Habit.ts"
 import { Day } from "../../kernel/Day.ts"
@@ -31,6 +31,26 @@ describe("habit handlers", () => {
         streak: false
       })
     }).pipe(Effect.provide(TestServices))
+  )
+
+  it.effect(
+    "a habit made after midnight but before the day turns over at 2 a.m. is tracked from the evening's day",
+    () =>
+      Effect.gen(function* () {
+        yield* atNow
+        const run = asActor(yield* signedIn)
+        const health = yield* createCategory.run({ name: CategoryName.make("Health"), hue: "sky" }).pipe(run)
+        const create = (name: string) =>
+          createHabit.run({ categoryId: health.id, name: HabitName.make(name), kind: "do" }).pipe(run)
+
+        yield* at("2026-10-19T04:26:00Z")
+        const lateNight = yield* create("Steps")
+        yield* at("2026-10-19T06:30:00Z")
+        const morning = yield* create("Water")
+
+        assert.strictEqual(lateNight.trackedSince, "2026-10-18")
+        assert.strictEqual(morning.trackedSince, "2026-10-19")
+      }).pipe(Effect.provide(TestServices))
   )
 
   it.effect("track a new habit from today, or from the day it was said to have started", () =>
