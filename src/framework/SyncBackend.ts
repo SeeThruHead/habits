@@ -24,8 +24,7 @@ const toItem = (page: Page) => ({
 
 const refused =
   (batch: ReadonlyArray<Event>) =>
-  (rejection: SyncRejected | IsOfflineError): Effect.Effect<never, IsOfflineError | ServerAheadError> => {
-    if (rejection._tag === "IsOfflineError") return Effect.fail(rejection)
+  (rejection: SyncRejected): Effect.Effect<never, ServerAheadError> => {
     if (rejection.reason !== "ServerAhead") return Effect.die(rejection)
 
     return Effect.fail(
@@ -78,7 +77,7 @@ export const backend = (
           Stream.map(toItem)
         )
       },
-      push: (batch) => send(batch).pipe(Effect.asVoid, Effect.catch(refused(batch))),
+      push: (batch) => send(batch).pipe(Effect.asVoid, Effect.catchTag("SyncRejected", refused(batch))),
       metadata: { name: "habits", description: "Events kept in the habits SQLite file" },
       supports: { pullPageInfoKnown: true, pullLive: true }
     })

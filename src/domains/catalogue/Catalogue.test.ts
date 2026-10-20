@@ -11,6 +11,7 @@ import {
 } from "../../../test/support.ts"
 import { CategoryId, HabitId, UserId } from "../../kernel/Ids.ts"
 import { Catalogue } from "./Catalogue.ts"
+import { CatalogueRepo } from "./CatalogueRepo.ts"
 import { CategoryName } from "./Category.ts"
 import { HabitName, PerWeek, configOf, withDefaults } from "./Habit.ts"
 
@@ -204,5 +205,30 @@ describe("Catalogue", () => {
 
       assert.isTrue(Exit.hasDies(yield* catalogue.listCategories(userId).pipe(Effect.exit)))
     }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("saving a habit the store doesn't have changes nothing", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const repo = yield* CatalogueRepo
+      const ghost = {
+        id: missingHabit,
+        archived: false,
+        ...withDefaults(
+          {
+            categoryId: missingCategory,
+            name: HabitName.make("Ghost"),
+            kind: "do",
+            hue: "sage",
+            trackedSince: Day.make("2026-10-18")
+          },
+          {}
+        )
+      }
+
+      yield* repo.updateHabit(userId, ghost)
+
+      assert.lengthOf(yield* repo.listHabits(userId, true), 0)
+    }).pipe(Effect.provide(CatalogueRepo.layer.pipe(Layer.provideMerge(Infrastructure))))
   )
 })

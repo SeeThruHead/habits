@@ -27,14 +27,14 @@ export const events = {
 
 const tilesJson = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Tile)))
 
-const Next = Schema.Array(Schema.Struct({ next: Schema.Int }))
+const Next = Schema.Tuple([Schema.Struct({ next: Schema.Int })])
 
 type Query = (args: { readonly query: string; readonly bindValues: { readonly [key: string]: string } }) => unknown
 
 const nextPosition = (query: Query): number =>
   Schema.decodeUnknownSync(Next)(
     query({ query: "SELECT COALESCE(MAX(position) + 1, 0) AS next FROM dashboards_boards", bindValues: {} })
-  )[0]?.next ?? 0
+  )[0].next
 
 export const materializers = State.SQLite.materializers(events, {
   "v1.BoardCreated": ({ board, at }, { query }) =>

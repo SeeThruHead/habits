@@ -38,7 +38,7 @@ export const activeCountSql = `
     AND NOT EXISTS (SELECT 1 FROM tracking_entries r WHERE r.retracts = e.id)
 `
 
-const Count = Schema.Array(Schema.Struct({ count: Schema.Int }))
+const Count = Schema.Tuple([Schema.Struct({ count: Schema.Int })])
 
 const Target = Schema.Array(Schema.Struct({ kind: Schema.String, undone: Schema.Int }))
 
@@ -52,7 +52,7 @@ const exists = (query: Query, id: string): boolean =>
 const activeCount = (query: Query, entry: Entry): number =>
   Schema.decodeUnknownSync(Count)(
     query({ query: activeCountSql, bindValues: { habitId: entry.habitId, forDay: entry.forDay } })
-  )[0]?.count ?? 0
+  )[0].count
 
 const isUndoable = (query: Query, retracts: string): boolean => {
   const target = Schema.decodeUnknownSync(Target)(

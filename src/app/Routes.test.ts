@@ -1,10 +1,13 @@
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { Context, Effect, Layer, Option, Redacted, Ref, Schema } from "effect"
+import { Context, Effect, Layer, Option, Redacted, Ref, Schema, Stream } from "effect"
 import type { Crypto } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse, HttpRouter } from "effect/http"
 import type { HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
+import type { Rpc, RpcGroup } from "effect/rpc"
+import { EventSequenceNumber } from "@livestore/common/schema"
+import { Sync } from "../framework/SyncProtocol.ts"
 import type { SqlClient } from "effect/sql"
 import { atNow, credentials, signedIn, TestServices } from "../../test/support.ts"
 import { CategoryName } from "../domains/catalogue/Category.ts"
@@ -90,24 +93,30 @@ const withHeader =
       headers: { ...Object.fromEntries(new Headers(init?.headers).entries()), [name]: value }
     })
 
-const rpcClient = (fetch: Fetch) =>
-  RpcClient.make(Api).pipe(
-    Effect.provide(
-      RpcClient.layerProtocolHttp({ url: "http://habits.test/rpc" }).pipe(
-        Layer.provide([FetchHttpClient.layer, RpcSerialization.layerNdjson])
-      )
-    ),
-    Effect.provideService(
-      FetchHttpClient.Fetch,
-      Object.assign(
-        (input: URL | RequestInfo, init?: RequestInit) =>
-          fetch(input instanceof Request ? input.url : String(input), init),
-        {
-          preconnect: globalThis.fetch.preconnect
-        }
+const clientFor =
+  <Rpcs extends Rpc.Any>(group: RpcGroup.RpcGroup<Rpcs>, path: string) =>
+  (fetch: Fetch) =>
+    RpcClient.make(group).pipe(
+      Effect.provide(
+        RpcClient.layerProtocolHttp({ url: `http://habits.test${path}` }).pipe(
+          Layer.provide([FetchHttpClient.layer, RpcSerialization.layerNdjson])
+        )
+      ),
+      Effect.provideService(
+        FetchHttpClient.Fetch,
+        Object.assign(
+          (input: URL | RequestInfo, init?: RequestInit) =>
+            fetch(input instanceof Request ? input.url : String(input), init),
+          {
+            preconnect: globalThis.fetch.preconnect
+          }
+        )
       )
     )
-  )
+
+const rpcClient = clientFor(Api, "/rpc")
+
+const syncClient = clientFor(Sync, "/sync")
 
 const ToolList = Schema.fromJsonString(
   Schema.Struct({
@@ -265,6 +274,43 @@ describe("Routes", () => {
       const scripted = yield* rpcClient(withHeader(fetch, "authorization", `Bearer ${bearer.secret}`))
       assert.lengthOf((yield* scripted.ListHabits({})).habits, 1)
     }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("syncs a signed-in phone's own store over /sync, and nobody else's", () =>
+    Effect.gen(function* () {
+      yield* atNow
+      const actor = yield* signedIn
+      const identity = yield* Identity
+      const session = yield* identity.issueSession(actor.userId)
+      const fetch = yield* server
+      const phone = yield* syncClient(withHeader(fetch, "cookie", `${sessionCookie}=${session}`))
+      const stranger = yield* syncClient(fetch)
+      const event = {
+        name: "v1.Test",
+        args: {},
+        seqNum: EventSequenceNumber.Global.make(1),
+        parentSeqNum: EventSequenceNumber.Global.make(0),
+        clientId: "phone",
+        sessionId: "session"
+      }
+
+      const pushed = yield* phone.Push({ storeId: actor.userId, batch: [event] })
+      const pulled = yield* Stream.runCollect(phone.Pull({ storeId: actor.userId, after: 0, live: false }))
+      const elsewhere = yield* phone.Push({ storeId: "someone-else", batch: [event] }).pipe(Effect.flip)
+      const peeking = yield* Stream.runCollect(phone.Pull({ storeId: "someone-else", after: 0, live: false })).pipe(
+        Effect.flip
+      )
+      const anonymous = yield* stranger.Push({ storeId: actor.userId, batch: [event] }).pipe(Effect.flip)
+
+      assert.strictEqual(pushed.head, 1)
+      assert.deepStrictEqual(
+        pulled.flatMap((page) => page.batch.map((entry) => entry.seqNum)),
+        [1]
+      )
+      assert.strictEqual(elsewhere._tag === "SyncRejected" ? elsewhere.reason : elsewhere._tag, "WrongStore")
+      assert.strictEqual(peeking._tag === "SyncRejected" ? peeking.reason : peeking._tag, "WrongStore")
+      assert.strictEqual(anonymous._tag, "Unauthenticated")
+    }).pipe(Effect.scoped, Effect.provide(TestLayer))
   )
 
   it.effect("serves MCP tools to a bearer token and returns 401 without one", () =>

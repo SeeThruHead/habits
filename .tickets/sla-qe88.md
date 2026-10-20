@@ -1,6 +1,6 @@
 ---
 id: sla-qe88
-status: in_progress
+status: closed
 deps: []
 links: []
 created: 2026-10-20T22:53:55Z

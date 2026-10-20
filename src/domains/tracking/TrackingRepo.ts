@@ -41,7 +41,7 @@ const Rows = Schema.Array(EntryRow)
 
 const Counts = Schema.Array(Schema.Struct({ habit_id: HabitId, for_day: Day, count: Count }))
 
-const Total = Schema.Array(Schema.Struct({ count: Count }))
+const Total = Schema.Tuple([Schema.Struct({ count: Count })])
 
 const active = "kind = 'done' AND NOT EXISTS (SELECT 1 FROM tracking_entries r WHERE r.retracts = e.id)"
 
@@ -148,7 +148,7 @@ export class TrackingRepo extends Context.Service<
           const store = yield* storeOf(userId)
           const found = yield* read(store, activeCountSql, { habitId, forDay: day }, Total)
 
-          return found[0]?.count ?? 0
+          return found[0].count
         },
         repoError,
         Effect.provideContext(context)
