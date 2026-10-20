@@ -12,7 +12,6 @@ Feature: Editing a habit
     Then its weight reads "Counts 2×"
     And the "SaveHabit" trace reaches the database through "UpdateHabit"
 
-  @fail
   Scenario: Saving one setting keeps a change made elsewhere in the meantime
     When I open "Vitamins"
     And meanwhile another device raises the weight of "Vitamins"

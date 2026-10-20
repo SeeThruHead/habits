@@ -11,6 +11,7 @@ import { AppVersion } from "../api/AppVersion.ts"
 import { BrowserPush } from "../api/BrowserPush.ts"
 import * as Auth from "../pages/auth/update.ts"
 import * as Dashboard from "../pages/dashboard/update.ts"
+import * as Editor from "../pages/habits/editor/draft.ts"
 import * as Habits from "../pages/habits/update.ts"
 import * as Progress from "../pages/progress/update.ts"
 import * as Settings from "../pages/settings/update.ts"
@@ -252,6 +253,14 @@ describe("habits", () => {
   it("saving sends the habit, and the saved habit replaces the old one", () => {
     const saved = run(loadedOn(phone), [
       Message.GotHabits({ message: Habits.Message.OpenedHabit({ id: stretch.id }) }),
+      Message.GotHabits({ message: Habits.Message.GotEditor({ message: Editor.Message.SteppedWeight({ by: 1 }) }) }),
+      Message.GotHabits({ message: Habits.Message.Saved() })
+    ])
+    const created = run(loadedOn(phone), [
+      Message.GotHabits({ message: Habits.Message.StartedNew() }),
+      Message.GotHabits({
+        message: Habits.Message.GotEditor({ message: Editor.Message.ChangedName({ name: "Run" }) })
+      }),
       Message.GotHabits({ message: Habits.Message.Saved() })
     ])
     const replaced = update(
@@ -260,6 +269,7 @@ describe("habits", () => {
     ).model
 
     assert.deepStrictEqual(names(saved), ["SaveHabit"])
+    assert.deepStrictEqual(names(created), ["SaveHabit"])
     assert.strictEqual(
       sessionOf(replaced).data.catalogue.habits.find((habit) => habit.id === stretch.id)?.name,
       "Long stretch"

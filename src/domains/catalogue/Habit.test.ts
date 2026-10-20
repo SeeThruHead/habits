@@ -9,9 +9,12 @@ import {
   HabitName,
   HabitNotFound,
   HabitOptions,
+  applyPatch,
+  changes,
   configOf,
   covering,
   dailyLimit,
+  isEmptyPatch,
   withDefaults
 } from "./Habit.ts"
 
@@ -81,6 +84,19 @@ describe("catalogue model", () => {
     { habit: Arbitrary.schema(Habit) },
     ({ habit }) => {
       assert.deepStrictEqual({ id: habit.id, ...configOf(habit), archived: habit.archived }, habit)
+    }
+  )
+
+  it.prop(
+    "the changes between two configs, applied to the first, give the second, and name only what differs",
+    { habit: Arbitrary.schema(Habit), after: Arbitrary.schema(HabitConfig) },
+    ({ habit, after }) => {
+      const patch = changes(configOf(habit), after)
+
+      assert.deepStrictEqual(configOf(applyPatch(habit, patch)), after)
+      assert.isTrue(Object.entries(patch).every(([key, value]) => Reflect.get(habit, key) !== value))
+      assert.isTrue(isEmptyPatch(changes(after, after)))
+      assert.strictEqual(applyPatch(habit, patch).id, habit.id)
     }
   )
 

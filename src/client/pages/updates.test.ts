@@ -1,3 +1,4 @@
+import { HabitName } from "../../domains/catalogue/Habit.ts"
 import { describe, expect, it } from "vitest"
 import { Option } from "effect"
 import * as Auth from "./auth/update.ts"
@@ -65,7 +66,24 @@ describe("habit editor lifecycle", () => {
       context
     ).model
     const saved = Habits.update(edited, Habits.Message.Saved(), context)
-    expect(saved.outMessage).toMatchObject({ _tag: "SaveHabit", habitId: habit.id, config: { name: "Walk" } })
+    expect(saved.outMessage).toEqual(
+      Habits.OutMessage.UpdateHabit({ habitId: habit.id, patch: { name: HabitName.make("Walk") } })
+    )
+    expect(Habits.update(opened, Habits.Message.Saved(), context).outMessage).toBeUndefined()
+    const unknownOriginal = { ...opened, draft: Option.map(opened.draft, (draft) => ({ ...draft, original: null })) }
+    expect(Habits.update(unknownOriginal, Habits.Message.Saved(), context).outMessage).toMatchObject({
+      _tag: "UpdateHabit",
+      patch: { name: habit.name, weight: habit.weight }
+    })
+    const named = Habits.update(
+      Habits.update(Habits.initial, Habits.Message.StartedNew(), context).model,
+      Habits.Message.GotEditor({ message: Editor.Message.ChangedName({ name: "Run" }) }),
+      context
+    ).model
+    expect(Habits.update(named, Habits.Message.Saved(), context).outMessage).toMatchObject({
+      _tag: "CreateHabit",
+      config: { name: "Run" }
+    })
     expect(Option.isNone(saved.model.draft)).toBe(true)
     expect(Habits.update(Habits.initial, Habits.Message.Saved(), context)).toEqual({ model: Habits.initial })
     const fresh = Habits.update(Habits.initial, Habits.Message.StartedNew(), context).model

@@ -2,7 +2,7 @@ import { Duration, Effect, Option, Schema } from "effect"
 import { OtlpExporter } from "effect/observability"
 import * as Command from "foldkit/command"
 import { CategoryFields } from "../../domains/catalogue/Category.ts"
-import { HabitConfig } from "../../domains/catalogue/Habit.ts"
+import { HabitConfig, HabitPatch } from "../../domains/catalogue/Habit.ts"
 import { Board } from "../../domains/dashboards/Board.ts"
 import { ApiTokenName } from "../../domains/identity/ApiToken.ts"
 import { PreferencesPatch } from "../../domains/identity/Preferences.ts"
@@ -81,12 +81,20 @@ export const Tap = Command.define("Tap", {
 })
 
 export const SaveHabit = Command.define("SaveHabit", {
-  args: { habitId: Schema.NullOr(HabitId), config: HabitConfig },
+  args: {
+    save: Schema.Union([
+      Schema.TaggedStruct("Create", { config: HabitConfig }),
+      Schema.TaggedStruct("Update", { habitId: HabitId, patch: HabitPatch })
+    ])
+  },
   messages: [Message.HabitSaved, Message.Failed],
-  execute: ({ habitId, config }) =>
+  execute: ({ save }) =>
     Effect.gen(function* () {
       const api = yield* ApiClient
-      const habit = habitId === null ? yield* api.CreateHabit(config) : yield* api.UpdateHabit({ habitId, ...config })
+      const habit =
+        save._tag === "Create"
+          ? yield* api.CreateHabit(save.config)
+          : yield* api.UpdateHabit({ habitId: save.habitId, ...save.patch })
 
       return Message.HabitSaved({ habit })
     }).pipe(Effect.catch(failed))

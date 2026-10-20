@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from "effect"
 import { defineMessageUnion } from "foldkit/message"
-import { HabitConfig, HabitKind, Measure, Slot } from "../../../../domains/catalogue/Habit.ts"
+import { HabitConfig, HabitKind, Measure, Slot, configOf } from "../../../../domains/catalogue/Habit.ts"
 import { Hue } from "../../../../domains/catalogue/Hue.ts"
 import type { Category } from "../../../../domains/catalogue/Category.ts"
 import type { Habit } from "../../../../domains/catalogue/Habit.ts"
@@ -23,6 +23,7 @@ export const Draft = Schema.Struct({
   makeUp: Schema.Boolean,
   hue: Hue,
   trackedSince: Day,
+  original: Schema.NullOr(HabitConfig),
   error: Schema.NullOr(Schema.String)
 })
 export type Draft = typeof Draft.Type
@@ -43,25 +44,14 @@ export const blank = (categories: ReadonlyArray<Category>, today: Day): Draft =>
   makeUp: true,
   hue: categories[0]?.hue ?? "sage",
   trackedSince: today,
+  original: null,
   error: null
 })
 
 export const fromHabit = (habit: Habit): Draft => ({
   habitId: habit.id,
-  name: habit.name,
-  unit: habit.unit,
-  categoryId: habit.categoryId,
-  kind: habit.kind,
-  measure: habit.measure,
-  target: habit.target,
-  perWeek: habit.perWeek,
-  restDays: habit.restDays,
-  slot: habit.slot,
-  weight: habit.weight,
-  streak: habit.streak,
-  makeUp: habit.makeUp,
-  hue: habit.hue,
-  trackedSince: habit.trackedSince,
+  ...configOf(habit),
+  original: configOf(habit),
   error: null
 })
 
@@ -75,20 +65,10 @@ export const toConfig = (draft: Draft): Result.Result<HabitConfig, string> => {
 
   return Option.match(
     decodeConfig({
-      categoryId: draft.categoryId,
+      ...draft,
       name: draft.name.trim(),
-      kind: draft.kind,
-      measure: draft.measure,
       target: draft.measure === "check" ? 1 : draft.target,
-      unit: draft.measure === "check" ? "" : draft.unit.trim(),
-      perWeek: draft.perWeek,
-      restDays: draft.restDays,
-      slot: draft.slot,
-      weight: draft.weight,
-      streak: draft.streak,
-      makeUp: draft.makeUp,
-      hue: draft.hue,
-      trackedSince: draft.trackedSince
+      unit: draft.measure === "check" ? "" : draft.unit.trim()
     }),
     {
       onNone: () => Result.fail("Names are up to 80 characters and units up to 24"),

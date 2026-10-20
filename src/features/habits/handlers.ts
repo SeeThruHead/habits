@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { Catalogue } from "../../domains/catalogue/Catalogue.ts"
-import { configOf, withDefaults } from "../../domains/catalogue/Habit.ts"
+import { withDefaults } from "../../domains/catalogue/Habit.ts"
 import { Identity } from "../../domains/identity/Identity.ts"
 import * as Handler from "../../framework/Handler.ts"
 import { Actor } from "../../kernel/Actor.ts"
@@ -46,13 +46,11 @@ export const createHabit = Handler.make(
 
 export const updateHabit = Handler.make(
   UpdateHabit,
-  Effect.fnUntraced(function* ({ habitId, ...changes }) {
+  Effect.fnUntraced(function* ({ habitId, ...patch }) {
     const actor = yield* Actor
     const catalogue = yield* Catalogue
 
-    const habit = yield* catalogue.requireHabit(actor.userId, habitId)
-
-    return yield* catalogue.updateHabit(actor.userId, habitId, { ...configOf(habit), ...changes })
+    return yield* catalogue.updateHabit(actor.userId, habitId, patch)
   })
 )
 

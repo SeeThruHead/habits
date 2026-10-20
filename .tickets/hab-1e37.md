@@ -1,6 +1,6 @@
 ---
 id: hab-1e37
-status: open
+status: closed
 deps: [hab-ro0s]
 links: []
 created: 2026-10-19T13:12:03Z
@@ -19,3 +19,7 @@ Habit module: union type, smart constructors, limits exported once, defaults, Pa
 **2026-10-19T13:53:51Z**
 
 Seen in the UpdateHabit trace: Catalogue.requireHabit runs twice (handler, then Catalogue.updateHabit), loading the same row twice. With HabitPatch the handler shouldn't need to load it at all; the service applies the patch.
+
+**2026-10-20T14:57:37Z**
+
+Done as a patch: HabitPatch and HabitOptions derive from HabitConfig, changes(before, after) in the Habit module, the editor sends only touched fields, the service applies the patch with one load. The DoHabit | AvoidHabit union was not done; nothing needed it.

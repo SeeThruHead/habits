@@ -126,7 +126,14 @@ const habits = (session: Ready, message: Habits.Message): Step => {
   if (next.outMessage === undefined) return { session: base }
 
   return Habits.OutMessage.match<Step>(next.outMessage, {
-    SaveHabit: ({ habitId, config }) => ({ session: base, commands: [Commands.SaveHabit({ habitId, config })] }),
+    CreateHabit: ({ config }) => ({
+      session: base,
+      commands: [Commands.SaveHabit({ save: { _tag: "Create", config } })]
+    }),
+    UpdateHabit: ({ habitId, patch }) => ({
+      session: base,
+      commands: [Commands.SaveHabit({ save: { _tag: "Update", habitId, patch } })]
+    }),
     LogToday: ({ habitId }) => tapped(base, habitId, false),
     ArchiveHabit: ({ habitId }) => ({
       session: withData(base, (data) => ({

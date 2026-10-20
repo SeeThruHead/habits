@@ -6,10 +6,10 @@ import type { Day } from "../../kernel/Day.ts"
 import { newId } from "../../kernel/NewId.ts"
 import { CatalogueRepo } from "./CatalogueRepo.ts"
 import { CategoryNotFound } from "./Category.ts"
-import { HabitNotFound, covering } from "./Habit.ts"
+import { HabitNotFound, applyPatch, covering } from "./Habit.ts"
 import type { Category, CategoryFields } from "./Category.ts"
 import type { Change } from "./Change.ts"
-import type { Habit, HabitConfig } from "./Habit.ts"
+import type { Habit, HabitConfig, HabitPatch } from "./Habit.ts"
 
 export class Catalogue extends Context.Service<
   Catalogue,
@@ -18,11 +18,7 @@ export class Catalogue extends Context.Service<
     updateCategory(userId: UserId, id: CategoryId, fields: CategoryFields): Effect.Effect<Category, CategoryNotFound>
     listCategories(userId: UserId): Effect.Effect<ReadonlyArray<Category>>
     createHabit(userId: UserId, config: HabitConfig): Effect.Effect<Habit, CategoryNotFound>
-    updateHabit(
-      userId: UserId,
-      id: HabitId,
-      config: HabitConfig
-    ): Effect.Effect<Habit, HabitNotFound | CategoryNotFound>
+    updateHabit(userId: UserId, id: HabitId, patch: HabitPatch): Effect.Effect<Habit, HabitNotFound | CategoryNotFound>
     archiveHabit(userId: UserId, id: HabitId): Effect.Effect<void, HabitNotFound>
     requireHabit(userId: UserId, habitId: HabitId): Effect.Effect<Habit, HabitNotFound>
     listHabits(userId: UserId, options: { readonly includeArchived: boolean }): Effect.Effect<ReadonlyArray<Habit>>
@@ -102,11 +98,10 @@ export class Catalogue extends Context.Service<
       const updateHabit = Effect.fn("Catalogue.updateHabit")(function* (
         userId: UserId,
         id: HabitId,
-        config: HabitConfig
+        patch: HabitPatch
       ) {
-        yield* requireHabit(userId, id)
-        yield* requireCategory(userId, config.categoryId)
-        const habit: Habit = { id, ...config, archived: false }
+        const habit = applyPatch(yield* requireHabit(userId, id), patch)
+        if (patch.categoryId !== undefined) yield* requireCategory(userId, patch.categoryId)
 
         yield* repo.updateHabit(userId, habit).pipe(Effect.orDie)
         yield* audit(userId, id, { _tag: "HabitUpdated", habit })

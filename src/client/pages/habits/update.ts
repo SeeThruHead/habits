@@ -2,7 +2,7 @@ import { Option, Result, Schema } from "effect"
 import type { Update } from "foldkit"
 import { defineMessageUnion } from "foldkit/message"
 import { CategoryFields, CategoryName } from "../../../domains/catalogue/Category.ts"
-import { HabitConfig } from "../../../domains/catalogue/Habit.ts"
+import { HabitConfig, HabitPatch, changes, isEmptyPatch } from "../../../domains/catalogue/Habit.ts"
 import { Hue } from "../../../domains/catalogue/Hue.ts"
 import type { Category } from "../../../domains/catalogue/Category.ts"
 import type { Habit } from "../../../domains/catalogue/Habit.ts"
@@ -39,7 +39,8 @@ export const Message = defineMessageUnion({
 export type Message = typeof Message.Type
 
 export const OutMessage = defineMessageUnion({
-  SaveHabit: { habitId: Schema.NullOr(HabitId), config: HabitConfig },
+  CreateHabit: { config: HabitConfig },
+  UpdateHabit: { habitId: HabitId, patch: HabitPatch },
   ArchiveHabit: { habitId: HabitId },
   LogToday: { habitId: HabitId },
   CreateCategory: { fields: CategoryFields }
@@ -59,16 +60,21 @@ const opened = (model: Model, context: Context, id: HabitId): Model => ({
   draft: Option.map(Option.fromNullishOr(context.habits.find((habit) => habit.id === id)), Editor.fromHabit)
 })
 
+const saving = (draft: Editor.Draft, config: HabitConfig): { readonly outMessage?: OutMessage } => {
+  if (draft.habitId === null) return { outMessage: OutMessage.CreateHabit({ config }) }
+  const patch = draft.original === null ? config : changes(draft.original, config)
+  if (isEmptyPatch(patch)) return {}
+
+  return { outMessage: OutMessage.UpdateHabit({ habitId: draft.habitId, patch }) }
+}
+
 const saved = (model: Model): Return =>
   Option.match(model.draft, {
     onNone: () => ({ model }),
     onSome: (draft) =>
       Result.match(Editor.toConfig(draft), {
         onFailure: (error) => ({ model: { ...model, draft: Option.some({ ...draft, error }) } }),
-        onSuccess: (config) => ({
-          model: { ...model, draft: Option.none() },
-          outMessage: OutMessage.SaveHabit({ habitId: draft.habitId, config })
-        })
+        onSuccess: (config) => ({ model: { ...model, draft: Option.none() }, ...saving(draft, config) })
       })
   })
 

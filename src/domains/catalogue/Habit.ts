@@ -1,4 +1,4 @@
-import { Option, Schema } from "effect"
+import { Equal, Option, Schema, Struct } from "effect"
 import { Day } from "../../kernel/Day.ts"
 import { CategoryId, HabitId } from "../../kernel/Ids.ts"
 import { Name } from "./Name.ts"
@@ -72,19 +72,11 @@ export class HabitNotFound extends Schema.TaggedError<HabitNotFound, { readonly 
   }
 }
 
-export const HabitOptions = Schema.Struct({
-  measure: Schema.optionalKey(Measure),
-  target: Schema.optionalKey(Target),
-  unit: Schema.optionalKey(Unit),
-  perWeek: Schema.optionalKey(PerWeek),
-  restDays: Schema.optionalKey(RestDays),
-  slot: Schema.optionalKey(Slot),
-  weight: Schema.optionalKey(Weight),
-  streak: Schema.optionalKey(Schema.Boolean),
-  makeUp: Schema.optionalKey(Schema.Boolean),
-  hue: Schema.optionalKey(Hue),
-  trackedSince: Schema.optionalKey(Day)
-})
+export const HabitPatch = HabitConfig.mapFields(Struct.map(Schema.optionalKey))
+
+export type HabitPatch = typeof HabitPatch.Type
+
+export const HabitOptions = HabitPatch.mapFields(Struct.omit(["categoryId", "name", "kind"]))
 
 export type HabitOptions = typeof HabitOptions.Type
 
@@ -111,22 +103,16 @@ export const withDefaults = (
   ...options
 })
 
-export const configOf = (habit: Habit): HabitConfig => ({
-  categoryId: habit.categoryId,
-  name: habit.name,
-  kind: habit.kind,
-  measure: habit.measure,
-  target: habit.target,
-  unit: habit.unit,
-  perWeek: habit.perWeek,
-  restDays: habit.restDays,
-  slot: habit.slot,
-  weight: habit.weight,
-  streak: habit.streak,
-  makeUp: habit.makeUp,
-  hue: habit.hue,
-  trackedSince: habit.trackedSince
-})
+const configKeys = Struct.keys(HabitConfig.fields)
+
+export const configOf = (habit: Habit): HabitConfig => Struct.pick(habit, configKeys)
+
+export const changes = (before: HabitConfig, after: HabitConfig): HabitPatch =>
+  Object.fromEntries(configKeys.flatMap((key) => (Equal.equals(before[key], after[key]) ? [] : [[key, after[key]]])))
+
+export const applyPatch = (habit: Habit, patch: HabitPatch): Habit => ({ ...habit, ...patch })
+
+export const isEmptyPatch = (patch: HabitPatch): boolean => Struct.keys(patch).length === 0
 
 export const dailyLimit = (habit: Habit): number => (habit.kind === "avoid" ? 1 : habit.target)
 
