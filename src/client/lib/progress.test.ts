@@ -41,7 +41,7 @@ describe("progress for the client", () => {
     assert.deepStrictEqual(done.values.slice(-4), [null, 0, 1, 1])
     assert.deepInclude(owed, { due: true, asked: true, makeUpFor: asked })
     assert.deepInclude(candy, { done: false, due: false, streak: 0 })
-    assert.deepStrictEqual(candy.slips.slice(-2), [1, 1])
+    assert.deepStrictEqual(candy.dailyCounts.slice(-2), [1, 1])
   })
 
   it("scores habits together over a window, with untracked days left out, and says when there is none", () => {

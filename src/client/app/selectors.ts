@@ -115,7 +115,9 @@ export const calendar = (data: Data) => ({
 export const recentRates = (data: Data): ReadonlyMap<string, number | null> => {
   const progress = progressOf(data)
 
-  return new Map(data.habits.map((habit) => [habit.id, Progress.windowScore(progress(habit).values, 28)]))
+  return new Map(
+    data.habits.map((habit) => [habit.id, Progress.windowScore(progress(habit).values, Progress.recentDays)])
+  )
 }
 
 const stepGoal = (habits: ReadonlyArray<Habit>) => habits.find((habit) => habit.measure === "health")?.target ?? 10000
@@ -139,7 +141,7 @@ export const dashboardData = (data: Data): DashData => {
         kind: habit.kind,
         weight: habit.weight,
         values: summary.values,
-        slips: summary.slips,
+        slips: summary.dailyCounts,
         streak: summary.streak,
         perWeek: habit.perWeek,
         doneThisWeek: summary.doneThisWeek,
@@ -148,7 +150,7 @@ export const dashboardData = (data: Data): DashData => {
       }
     }),
     categories: data.categories.map((category) => ({ id: category.id, name: category.name, hue: category.hue })),
-    steps: steps === undefined ? [] : lastDays(progress(steps).slips, 183),
+    steps: steps === undefined ? [] : lastDays(progress(steps).dailyCounts, 183),
     stepGoal: stepGoal(habits),
     ...calendar(data),
     dateLabel: `${weekdayOf(today)}, ${longDate(today)}`

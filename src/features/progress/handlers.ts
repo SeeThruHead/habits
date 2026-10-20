@@ -12,8 +12,6 @@ import { addDays, earliest } from "../../kernel/Day.ts"
 import { GetProgress } from "./contract.ts"
 import type { HabitProgress } from "./contract.ts"
 
-const scoredDays = 28
-
 type Reported = Rules & { readonly name: string }
 
 const report =
@@ -30,7 +28,7 @@ const report =
       streak: summary.streak,
       doneThisWeek: summary.doneThisWeek,
       perWeek: habit.perWeek,
-      score: Score.window(summary.values, scoredDays)
+      score: Score.window(summary.values, Score.recentDays)
     }
   }
 
@@ -46,7 +44,7 @@ export const getProgress = Handler.make(
     const habits = all.filter((habit) => input.habitId === undefined || habit.id === input.habitId)
     const today = yield* identity.today(actor.userId)
     const from = earliest(
-      addDays(today, -(scoredDays - 1)),
+      addDays(today, -(Score.recentDays - 1)),
       habits.map((habit) => habit.trackedSince)
     )
     const rows = yield* tracking.dayCounts(actor.userId, { from, to: today })

@@ -19,7 +19,7 @@ export type HabitProgress = {
   readonly streak: number
   readonly doneThisWeek: number
   readonly values: ReadonlyArray<DayScore>
-  readonly slips: ReadonlyArray<number>
+  readonly dailyCounts: ReadonlyArray<number>
 }
 
 export const historyOf = (counts: Counts): History.History =>
@@ -41,13 +41,15 @@ export const of = (rules: Rules, history: History.History): HabitProgress => {
     streak: summary.streak,
     doneThisWeek: summary.doneThisWeek,
     values: summary.values,
-    slips: summary.slips
+    dailyCounts: summary.dailyCounts
   }
 }
 
 export const combined = Score.combine
 
 export const windowScore = Score.window
+
+export const recentDays = Score.recentDays
 
 export const previousWindowScore = Score.previousWindow
 

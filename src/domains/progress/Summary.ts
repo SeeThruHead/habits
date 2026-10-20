@@ -12,7 +12,7 @@ export type Summary = {
   readonly streak: number
   readonly doneThisWeek: number
   readonly values: ReadonlyArray<Score.Score>
-  readonly slips: ReadonlyArray<number>
+  readonly dailyCounts: ReadonlyArray<number>
 }
 
 export const of = (rules: Rules, history: History.History): Summary => {
@@ -24,7 +24,7 @@ export const of = (rules: Rules, history: History.History): Summary => {
     streak: Streak.of(rules, history),
     doneThisWeek: Week.doneThisWeek(rules, history),
     values: Score.series(rules, history, days),
-    slips: days.map((day) => History.countOn(history, rules.id, day))
+    dailyCounts: days.map((day) => History.countOn(history, rules.id, day))
   }
 }
 

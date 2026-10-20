@@ -54,6 +54,8 @@ export const percent = (values: ReadonlyArray<Score>): number | null => {
   return average === null ? null : Math.round(average * 100)
 }
 
+export const recentDays = 28
+
 export const window = (values: ReadonlyArray<Score>, days: number): number | null => percent(lastDays(values, days))
 
 export const previousWindow = (values: ReadonlyArray<Score>, days: number): number | null =>
