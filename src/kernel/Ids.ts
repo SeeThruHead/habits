@@ -31,3 +31,6 @@ export type OutboxId = typeof OutboxId.Type
 
 export const BoardId = Uuid7.pipe(Schema.brand("BoardId"))
 export type BoardId = typeof BoardId.Type
+
+export const PushDeviceId = Uuid7.pipe(Schema.brand("PushDeviceId"))
+export type PushDeviceId = typeof PushDeviceId.Type

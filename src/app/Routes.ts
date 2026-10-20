@@ -1,4 +1,4 @@
-import { Layer, Option } from "effect"
+import { Effect, Layer, Option } from "effect"
 import { McpProtocol, McpServer } from "effect/ai"
 import { FetchHttpClient, HttpRouter, HttpServerResponse, HttpStaticServer } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
@@ -7,11 +7,12 @@ import { Dashboards } from "../domains/dashboards/Dashboards.ts"
 import { Identity } from "../domains/identity/Identity.ts"
 import { IdentityRepo } from "../domains/identity/IdentityRepo.ts"
 import { Passwords } from "../domains/identity/Passwords.ts"
+import { Notifications } from "../domains/notifications/Notifications.ts"
 import { Tracking } from "../domains/tracking/Tracking.ts"
 import * as Authentication from "../framework/Authentication.ts"
 import { Oidc } from "../framework/Oidc.ts"
 import type { OidcConfig } from "../framework/Oidc.ts"
-import { Outbox } from "../framework/Outbox.ts"
+import { deliverer, Outbox } from "../framework/Outbox.ts"
 import { OutboxRepo } from "../framework/OutboxRepo.ts"
 import * as AccountRoutes from "./AccountRoutes.ts"
 import * as HttpTracing from "./HttpTracing.ts"
@@ -46,18 +47,25 @@ const Domains = Layer.mergeAll(
   Catalogue.layer,
   Tracking.layer,
   Dashboards.layer,
+  Notifications.layer,
   Identity.layerNoDeps,
   Identity.actorResolverNoDeps
 ).pipe(Layer.provide(IdentityRepo.layer))
 
-const Framework = Outbox.layer([]).pipe(Layer.provide(OutboxRepo.layer))
+const Framework = Layer.unwrap(
+  Effect.gen(function* () {
+    const notifications = yield* Notifications
+
+    return Outbox.layer([deliverer(Notifications.push, notifications.deliver)])
+  })
+).pipe(Layer.provide(OutboxRepo.layer))
 
 export const ServicesWith = (passwords: Layer.Layer<Passwords>) =>
-  Layer.mergeAll(Domains, Framework).pipe(Layer.provide(passwords))
+  Framework.pipe(Layer.provideMerge(Domains), Layer.provide(passwords))
 
 export const Services = ServicesWith(Passwords.bun)
 
-export const Workers = Outbox.worker.pipe(Layer.provide(Framework))
+export const Workers = Outbox.worker.pipe(Layer.provide(Services))
 
 export type Options = {
   readonly cookie: AccountRoutes.CookiePolicy

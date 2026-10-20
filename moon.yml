@@ -19,6 +19,8 @@ fileGroups:
     - "!src/domains/identity/Passwords*.ts"
     - "!src/domains/identity/Secrets*.ts"
     - "!src/domains/dashboards/Dashboards*.ts"
+    - "!src/domains/notifications/Notifications*.ts"
+    - "!src/domains/notifications/WebPush*.ts"
 tasks:
   check:
     command: bun run check

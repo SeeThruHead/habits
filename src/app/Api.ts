@@ -10,6 +10,7 @@ import {
   UpdateHabit
 } from "../features/habits/contract.ts"
 import { GetCounts, LogHabit, UndoEntry, UndoLast } from "../features/log/contract.ts"
+import { DisablePush, EnablePush, SendTestNotification } from "../features/notifications/contract.ts"
 import { GetProgress } from "../features/progress/contract.ts"
 
 export const Api = RpcGroup.make(
@@ -31,5 +32,8 @@ export const Api = RpcGroup.make(
   ListBoards.rpc,
   CreateBoard.rpc,
   SaveBoard.rpc,
-  DeleteBoard.rpc
+  DeleteBoard.rpc,
+  EnablePush.rpc,
+  DisablePush.rpc,
+  SendTestNotification.rpc
 )

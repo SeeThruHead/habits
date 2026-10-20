@@ -1,5 +1,8 @@
 import { BunCrypto } from "@effect/platform-bun"
-import { DateTime, Effect, Layer, Option } from "effect"
+import { Base64Url } from "effect/encoding"
+import { Context, DateTime, Effect, Layer, Option, Ref } from "effect"
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
+import type { HttpClientRequest } from "effect/http"
 import { TestClock, TestCrypto } from "effect/testing"
 import { SqlClient } from "effect/sql"
 import { migrations } from "../src/app/migrations.ts"
@@ -15,11 +18,66 @@ import { DisplayName, Password, Subject, Username } from "../src/domains/identit
 import * as Database from "../src/framework/Database.ts"
 import { Actor } from "../src/kernel/Actor.ts"
 import { Day } from "../src/kernel/Day.ts"
+import { PushEndpoint, PushKey } from "../src/domains/notifications/Push.ts"
 import type { UserId } from "../src/kernel/Ids.ts"
 
 export const Crypto = TestCrypto.layer("habits").pipe(Layer.provide(BunCrypto.layer))
 
-export const Infrastructure = Layer.mergeAll(Database.layer({ filename: ":memory:", migrations }), Crypto)
+const broken = () =>
+  new ReadableStream({
+    start: (controller) => controller.error(new Error("connection reset"))
+  })
+
+const answer = (status: number) => {
+  if (status === 201) return null
+  if (status === 503) return broken()
+
+  return "BadJwtToken"
+}
+
+export class PushService extends Context.Service<
+  PushService,
+  {
+    readonly received: Ref.Ref<ReadonlyArray<HttpClientRequest.HttpClientRequest>>
+    readonly status: Ref.Ref<number>
+  }
+>()("test/PushService") {
+  static readonly layer = Layer.effect(
+    PushService,
+    Effect.gen(function* () {
+      return PushService.of({
+        received: yield* Ref.make<ReadonlyArray<HttpClientRequest.HttpClientRequest>>([]),
+        status: yield* Ref.make(201)
+      })
+    })
+  )
+
+  static readonly client = Layer.effect(
+    HttpClient.HttpClient,
+    Effect.gen(function* () {
+      const service = yield* PushService
+
+      return HttpClient.make(
+        Effect.fnUntraced(function* (request) {
+          yield* Ref.update(service.received, (all) => [...all, request])
+          const status = yield* Ref.get(service.status)
+          if (status === 0)
+            return yield* new HttpClientError.HttpClientError({
+              reason: new HttpClientError.TransportError({ request })
+            })
+
+          return HttpClientResponse.fromWeb(request, new Response(answer(status), { status }))
+        })
+      )
+    })
+  )
+}
+
+export const Infrastructure = Layer.mergeAll(
+  Database.layer({ filename: ":memory:", migrations }),
+  Crypto,
+  PushService.client.pipe(Layer.provideMerge(PushService.layer))
+)
 
 export const TestServices = Services.pipe(Layer.provideMerge(Infrastructure))
 
@@ -95,3 +153,23 @@ export const breakTable = Effect.fnUntraced(function* (table: string) {
 
 export const someOrFail = <A>(option: Option.Option<A>) =>
   Option.match(option, { onNone: () => Effect.die("expected Some"), onSome: Effect.succeed })
+
+export const aBrowser = Effect.promise(async () => {
+  const subtle = globalThis.crypto.subtle
+  const pair = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])
+  const publicBytes = new Uint8Array(await subtle.exportKey("raw", pair.publicKey))
+  const secret = Uint8Array.from({ length: 16 }, (_, index) => index * 7)
+
+  return {
+    pair,
+    publicBytes,
+    secret,
+    subscription: {
+      endpoint: PushEndpoint.make("https://web.push.apple.com/QGuQyavXutnMH"),
+      keys: { p256dh: PushKey.make(Base64Url.encode(publicBytes)), auth: PushKey.make(Base64Url.encode(secret)) }
+    }
+  }
+})
+
+export const browserAt = (endpoint: string) =>
+  Effect.map(aBrowser, (browser) => ({ ...browser.subscription, endpoint: PushEndpoint.make(endpoint) }))
