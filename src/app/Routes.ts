@@ -65,8 +65,6 @@ export const ServicesWith = (passwords: Layer.Layer<Passwords>) =>
 
 export const Services = ServicesWith(Passwords.bun)
 
-export const Workers = Outbox.worker.pipe(Layer.provide(Services))
-
 export type Options = {
   readonly cookie: AccountRoutes.CookiePolicy
   readonly clientRoot: Option.Option<string>
@@ -99,15 +97,15 @@ const Telemetry = (options: Options) =>
     Layer.provide(Authentication.sessionMiddleware.layer)
   )
 
-export const RoutesWith = (options: Options) =>
-  Layer.mergeAll(Rpc, Mcp, Health, Login(options), Telemetry(options), Client(options.clientRoot)).pipe(
-    Layer.provide(Services)
-  )
+const Endpoints = (options: Options) =>
+  Layer.mergeAll(Rpc, Mcp, Health, Login(options), Telemetry(options), Client(options.clientRoot))
+
+export const RoutesWith = (options: Options) => Endpoints(options).pipe(Layer.provide(Services))
 
 export const Routes = RoutesWith({ cookie: { secure: false }, clientRoot: Option.none() })
 
 export const App = (options: Options) =>
   Layer.mergeAll(
-    HttpRouter.serve(Layer.mergeAll(RoutesWith(options), HttpTracing.untracedRequests), { disableLogger: true }),
-    Workers
-  ).pipe(Layer.provide([HttpTracing.layer, FetchHttpClient.layer]))
+    HttpRouter.serve(Layer.mergeAll(Endpoints(options), HttpTracing.untracedRequests), { disableLogger: true }),
+    Outbox.worker
+  ).pipe(Layer.provide(Services), Layer.provide([HttpTracing.layer, FetchHttpClient.layer]))

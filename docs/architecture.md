@@ -63,7 +63,7 @@ src/
   domains/     bounded contexts: identity, catalogue, tracking (more later)
   features/    user-facing slices on the server: contract.ts (shared with the client), handlers.ts
   app/         Api.ts (RpcGroup, shared with the client), Tools.ts (MCP toolkit), Handlers.ts,
-               Routes.ts (Services, Workers, Routes, App), migrations.ts, server.ts (entry point)
+               Routes.ts (Services, Routes, App), migrations.ts, server.ts (entry point)
   client/      the PWA (FoldKit): theme/, lib/, components/, pages/, app/, sample/, stories/
 lint/          house-rules oxlint plugin and its fixtures
 tools/         small entry-point scripts (the attribution guard)
@@ -108,7 +108,7 @@ RPC and MCP are generated from the same contracts and the same handlers, so the 
 
 ### Outbox
 
-Anything that talks to the outside world after an action (Web Push) is written as an outbox row inside the handler's transaction. The worker (`Workers` in `app/Routes.ts`, started only by the server, never in tests) delivers rows after commit and every 30 seconds, outside any transaction, and records each attempt with exponential backoff, giving up after 8 attempts. It only executes rows a handler explicitly wrote; it never decides what to do. Tests call `deliverDue` directly.
+Anything that talks to the outside world after an action (Web Push) is written as an outbox row inside the handler's transaction. The worker (`Outbox.worker`, started by `App` in `app/Routes.ts` on the same services the routes use, never in unit tests) delivers rows after commit and every 30 seconds, outside any transaction, and records each attempt with exponential backoff, giving up after 8 attempts. It only executes rows a handler explicitly wrote; it never decides what to do. Tests call `deliverDue` directly.
 
 ### Notifications
 
