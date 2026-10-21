@@ -1,7 +1,7 @@
 name: habits
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
 
 jobs:
@@ -21,10 +21,13 @@ jobs:
         if: github.event_name == 'push'
         env:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          CHANNEL: ${{ github.ref_name == 'main' && 'latest' || 'staging' }}
         run: ./scripts/ci/publish
       - name: Deploy through homelab
         if: github.event_name == 'push'
         env:
           GITEA_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           HABITS_REVISION: ${{ github.sha }}
+          HABITS_BRANCH: ${{ github.ref_name }}
+          HABITS_STACK: ${{ github.ref_name == 'main' && 'habits' || 'habits-staging' }}
         run: HABITS_IMAGE="$(cat image.txt)" ./scripts/ci/reconcile
