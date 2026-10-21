@@ -33,6 +33,7 @@ export class EventLogRepo extends Context.Service<
     after(storeId: string, seq: number, limit: number): Effect.Effect<ReadonlyArray<Event>, EventLogRepoError>
     count(storeId: string, after: number): Effect.Effect<number, EventLogRepoError>
     append(storeId: string, batch: ReadonlyArray<Event>, now: DateTime.Utc): Effect.Effect<void, EventLogRepoError>
+    readonly backendId: Effect.Effect<string, EventLogRepoError>
   }
 >()("habits/framework/EventLogRepo") {
   static readonly layer: Layer.Layer<EventLogRepo, never, SqlClient.SqlClient> = Layer.effect(
@@ -61,6 +62,12 @@ export class EventLogRepo extends Context.Service<
         Result: Number,
         execute: ({ storeId, after }) =>
           sql`SELECT COUNT(*) AS n FROM framework_events WHERE store_id = ${storeId} AND seq > ${after}`
+      })
+
+      const backendOf = SqlSchema.findOne({
+        Request: Schema.Undefined,
+        Result: Schema.Struct({ id: Schema.String }),
+        execute: () => sql`SELECT id FROM framework_backend LIMIT 1`
       })
 
       const toEvent = Effect.fnUntraced(function* (row: typeof Row.Type) {
@@ -105,7 +112,13 @@ export class EventLogRepo extends Context.Service<
         yield* sql.withTransaction(Effect.forEach(batch, (event) => insert(storeId, event, at), { discard: true }))
       }, repoError)
 
-      return EventLogRepo.of({ head, after, count, append })
+      const backendId = Effect.gen(function* () {
+        yield* sql`INSERT INTO framework_backend (id) SELECT lower(hex(randomblob(16))) WHERE NOT EXISTS (SELECT 1 FROM framework_backend)`
+
+        return (yield* backendOf(undefined)).id
+      }).pipe(repoError, Effect.withSpan("EventLogRepo.backendId"))
+
+      return EventLogRepo.of({ head, after, count, append, backendId })
     })
   )
 }

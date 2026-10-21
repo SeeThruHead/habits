@@ -20,7 +20,7 @@ export const layer = (schema: LiveStoreSchema): Layer.Layer<Stores, never, Event
       const sync = backend(
         Effect.succeed({
           pull: (storeId: string, after: number, live: boolean) => log.pull(storeId, after, live),
-          send: (storeId, batch) => log.append(storeId, batch)
+          send: (storeId, batch) => Effect.as(log.append(storeId, batch), { backendId: log.backendId })
         })
       )
 

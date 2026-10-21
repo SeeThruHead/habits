@@ -25,7 +25,7 @@ const Handlers = Sync.toLayer(
         yield* Effect.annotateCurrentSpan("events", batch.map((event) => event.name).join(","))
         const head = yield* log.append(yield* owned(storeId), batch)
 
-        return { head }
+        return { head, backendId: log.backendId }
       })
     }
   })

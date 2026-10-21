@@ -33,5 +33,9 @@ export const migrations = {
         PRIMARY KEY (store_id, seq)
       )
     `
+  }),
+  "2026102021_framework_backend": Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`CREATE TABLE framework_backend (id TEXT PRIMARY KEY)`
   })
 }

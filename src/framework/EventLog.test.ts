@@ -35,7 +35,7 @@ describe("EventLog", () => {
 
       const head = yield* log.append("a", events(1, 2))
       const again = yield* log.append("a", [event(2)]).pipe(Effect.flip)
-      const gap = yield* log.append("a", [event(5)]).pipe(Effect.flip)
+      const gap = yield* log.append("a", [event(3), event(5)]).pipe(Effect.flip)
       const empty = yield* log.append("a", []).pipe(Effect.flip)
       const other = yield* log.append("b", [event(1)])
 
@@ -96,5 +96,37 @@ describe("EventLog", () => {
 
       assert.isTrue(Exit.hasDies(yield* log.append("a", [event(1)]).pipe(Effect.exit)))
     }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("a phone ahead of the log, as after a restore from an older backup, is told it is ahead", () =>
+    Effect.gen(function* () {
+      const log = yield* EventLog
+      yield* log.append("a", [event(1)])
+
+      const pulled = yield* Stream.runCollect(log.pull("a", 3, false)).pipe(Effect.flip)
+      const pushed = yield* log.append("a", [event(4)]).pipe(Effect.flip)
+
+      assert.deepStrictEqual([pulled.reason, pulled.head], ["Behind", 1])
+      assert.strictEqual(pushed.reason, "Behind")
+      assert.isString(log.backendId)
+      assert.deepStrictEqual(
+        (yield* Stream.runCollect(log.pull("a", 0, false))).map((page) => page.backendId),
+        [log.backendId]
+      )
+    }).pipe(Effect.provide(TestLayer))
+  )
+
+  it.effect("the backend id is made once and kept", () =>
+    Effect.gen(function* () {
+      const repo = yield* EventLogRepo
+
+      const first = yield* repo.backendId
+      const second = yield* repo.backendId
+
+      assert.match(first, /^[0-9a-f]{32}$/)
+      assert.strictEqual(second, first)
+    }).pipe(
+      Effect.provide(EventLogRepo.layer.pipe(Layer.provideMerge(Database.layer({ filename: ":memory:", migrations }))))
+    )
   )
 })

@@ -1,8 +1,8 @@
 import LiveStoreSharedWorker from "@livestore/adapter-web/shared-worker?sharedworker"
 import { makePersistedAdapter } from "@livestore/adapter-web"
-import { createStore, provideOtel, queryDb } from "@livestore/livestore"
-import type { LiveStoreSchema } from "@livestore/livestore"
-import { Effect, Layer, Option, Queue, Ref, Schema, Scope, Stream } from "effect"
+import { createStore, makeShutdownDeferred, provideOtel, queryDb } from "@livestore/livestore"
+import type { LiveStoreSchema, ShutdownDeferred } from "@livestore/livestore"
+import { Deferred, Effect, Layer, Option, Queue, Ref, Schema, Scope, Stream } from "effect"
 import { schema as liveSchema } from "../../app/LiveSchema.ts"
 import * as StoreCache from "../../framework/StoreCache.ts"
 import type { UserId } from "../../kernel/Ids.ts"
@@ -23,17 +23,30 @@ export const layer: Layer.Layer<LocalStore> = Layer.effect(
     const scope = yield* Effect.scope
     const current = yield* Ref.make(Option.none<UserId>())
 
-    const make = (userId: UserId) =>
-      createStore({
+    const startOver = (shutdown: ShutdownDeferred) =>
+      Deferred.await(shutdown).pipe(
+        Effect.exit,
+        Effect.andThen(Effect.sync(() => globalThis.location.reload())),
+        Effect.forkIn(scope)
+      )
+
+    const make = Effect.fnUntraced(function* (userId: UserId) {
+      const shutdown = yield* makeShutdownDeferred
+      const store = yield* createStore({
         schema,
         storeId: userId,
         disableDevtools: true,
+        shutdownDeferred: shutdown,
         adapter: makePersistedAdapter({
           storage: { type: "opfs" },
           worker: LiveStoreWorker,
           sharedWorker: LiveStoreSharedWorker
         })
       }).pipe(provideOtel({}), Effect.orDie, Scope.provide(scope))
+      yield* startOver(shutdown)
+
+      return store
+    })
 
     const storeFor = yield* StoreCache.make(make)
 
