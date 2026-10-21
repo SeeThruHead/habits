@@ -3,7 +3,6 @@ import { EventSequenceNumber } from "@livestore/common/schema"
 import type { LiveStoreEvent } from "@livestore/common/schema"
 import { Effect, Exit, Fiber, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
-import { TestClock } from "effect/testing"
 import { migrations } from "../app/migrations.ts"
 import * as Database from "./Database.ts"
 import { EventLog } from "./EventLog.ts"
@@ -66,7 +65,7 @@ describe("EventLog", () => {
     }).pipe(Effect.provide(TestLayer))
   )
 
-  it.effect("a live pull sends history, then each batch the store gets, and a heartbeat when it is quiet", () =>
+  it.effect("a live pull sends history, then each batch the store gets", () =>
     Effect.gen(function* () {
       const log = yield* EventLog
       yield* log.append("a", [event(1)])
@@ -79,12 +78,10 @@ describe("EventLog", () => {
       yield* Effect.yieldNow
       yield* log.append("b", [event(1)])
       yield* log.append("a", [event(2)])
-      yield* TestClock.adjust("5 seconds")
       yield* log.append("a", [event(3)])
       const pages = yield* Fiber.join(pulling)
 
       assert.deepStrictEqual(seqs(pages), [1, 2, 3])
-      assert.isTrue(pages.some((page) => page.batch.length === 0))
     }).pipe(Effect.provide(TestLayer))
   )
 

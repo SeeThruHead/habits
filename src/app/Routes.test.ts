@@ -296,6 +296,9 @@ describe("Routes", () => {
 
       const pushed = yield* phone.Push({ storeId: actor.userId, batch: [event] })
       const pulled = yield* Stream.runCollect(phone.Pull({ storeId: actor.userId, after: 0, live: false }))
+      const live = yield* Stream.runCollect(
+        phone.Pull({ storeId: actor.userId, after: 0, live: true }).pipe(Stream.take(1))
+      )
       const elsewhere = yield* phone.Push({ storeId: "someone-else", batch: [event] }).pipe(Effect.flip)
       const peeking = yield* Stream.runCollect(phone.Pull({ storeId: "someone-else", after: 0, live: false })).pipe(
         Effect.flip
@@ -303,6 +306,10 @@ describe("Routes", () => {
       const anonymous = yield* stranger.Push({ storeId: actor.userId, batch: [event] }).pipe(Effect.flip)
 
       assert.strictEqual(pushed.head, 1)
+      assert.deepStrictEqual(
+        live.flatMap((page) => page.batch.map((entry) => entry.seqNum)),
+        [1]
+      )
       assert.deepStrictEqual(
         pulled.flatMap((page) => page.batch.map((entry) => entry.seqNum)),
         [1]

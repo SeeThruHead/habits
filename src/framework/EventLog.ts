@@ -84,11 +84,7 @@ export class EventLog extends Context.Service<
               Stream.mapEffect((item) => unseen(item.batch)),
               Stream.filter((page) => page.batch.length > 0)
             )
-            const heartbeat = Stream.tick("5 seconds").pipe(
-              Stream.map((): Page => ({ batch: [], remaining: 0, backendId }))
-            )
-
-            return Stream.concat(history(storeId, after), Stream.merge(since, heartbeat)).pipe(Stream.tap(sent))
+            return Stream.concat(history(storeId, after), since).pipe(Stream.tap(sent))
           })
         )
 
