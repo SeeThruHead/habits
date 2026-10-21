@@ -14,7 +14,7 @@ const Stamp = {
 
 export const LogHabit = Action.command("LogHabit", {
   description:
-    "Log one tap of a habit for a day (today when forDay is left out). A check habit takes one tap a day, a count habit up to its target, and an avoid habit one tap a day meaning you slipped; an avoid habit with no tap counts as a clean day. Taps past that limit fail with DayFull. Callers that retry pass their own entryId so a repeat is recorded once.",
+    "Log one tap of a habit for a day (today when forDay is left out). A check habit takes one tap a day, a count habit up to its target, and an avoid habit one tap a day meaning you slipped; an avoid habit with no tap counts as an avoided day. Taps past that limit fail with DayFull. Callers that retry pass their own entryId so a repeat is recorded once.",
   input: { habitId: HabitId, forDay: Schema.optionalKey(Day), ...Stamp },
   success: Entry,
   error: Schema.Union([HabitNotFound, FutureDay, DayFull])

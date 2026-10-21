@@ -15,7 +15,7 @@ export const StreaksTile = <M>(h: HtmlBuilder<M>, view: View): ReadonlyArray<Htm
   return [
     TileHeader(h, { title: "Streaks", note: "days in a row" }),
     ...(top.length === 0
-      ? [Detail(h, { text: "No streaks yet. Finish a habit, or stay clean, two days running to start one." })]
+      ? [Detail(h, { text: "No streaks yet. Finish a habit, or avoid one, two days running to start one." })]
       : []),
     List(h, {
       children: top.map((habit) =>

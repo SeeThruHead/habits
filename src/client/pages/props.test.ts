@@ -61,7 +61,7 @@ const row = (rows: ReturnType<typeof todayRows>, name: string) =>
   required(rows.find((candidate) => candidate.name === name))
 
 describe("today rows", () => {
-  it("an avoided habit invites a tap only while the day is clean", () => {
+  it("an avoided habit invites a tap only while the day is still avoided", () => {
     const rows = todayRows(data)
 
     assert.strictEqual(row(rows, "No sugar").note, "Hold if you slipped")
@@ -70,7 +70,7 @@ describe("today rows", () => {
     assert.strictEqual(row(rows, "No sugar").target, 0)
   })
 
-  it("an avoided habit that keeps a streak shows how many days it has been clean", () => {
+  it("an avoided habit that keeps a streak shows how many days it has been avoided", () => {
     const sugar = habit("No sugar")
     const keeping: Data = {
       ...data,
@@ -88,8 +88,8 @@ describe("today rows", () => {
       )
     }
 
-    assert.strictEqual(row(todayRows(keeping), "No sugar").note, "9 days clean")
-    assert.strictEqual(row(todayRows(fresh), "No sugar").note, "1 day clean")
+    assert.strictEqual(row(todayRows(keeping), "No sugar").note, "9 days avoided")
+    assert.strictEqual(row(todayRows(fresh), "No sugar").note, "1 day avoided")
   })
 
   it("shows each kind of habit with today's count and the right note", () => {

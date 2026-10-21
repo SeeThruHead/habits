@@ -55,7 +55,7 @@ const dayProgress = (model: Props): DayHeaderProps => {
 const valueText = (row: Row): string => {
   if (row.kind === "count") return `${row.value} of ${row.target} ${row.unit}`
   if (row.kind === "measured") return row.value.toLocaleString("en-CA")
-  if (row.kind === "avoid") return row.value === 0 ? "Clean" : "Slipped"
+  if (row.kind === "avoid") return row.value === 0 ? "Avoided" : "Slipped"
 
   return ""
 }
