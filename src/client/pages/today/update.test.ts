@@ -77,6 +77,27 @@ describe("scrolling from a row", () => {
   })
 })
 
+describe("letting go after a hold", () => {
+  it("on an iPhone the finger 'leaves' the row after a long press, and the click that follows still logs nothing", () => {
+    const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 0, y: 0, avoid: false })).model
+    const held = update(pressed, Message.HeldRow({ id, startedAt: 1000 }))
+    const left = update(held.model, Message.LeftRow({ id })).model
+    const lifted = update(left, Message.ReleasedRow({ id })).model
+
+    assert.deepStrictEqual(held.outMessage, OutMessage.Undone({ id }))
+    assert.isUndefined(update(lifted, Message.TappedRow({ id, avoid: false })).outMessage)
+  })
+
+  it("leaving the row before the hold time cancels the press, so neither the hold nor a click fires", () => {
+    const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 0, y: 0, avoid: false })).model
+    const left = update(pressed, Message.LeftRow({ id })).model
+
+    assert.isUndefined(update(left, Message.HeldRow({ id, startedAt: 1000 })).outMessage)
+    assert.isUndefined(update(left, Message.TappedRow({ id, avoid: false })).outMessage)
+    assert.isFalse(isPressing(left))
+  })
+})
+
 describe("tapping a row", () => {
   it("only the browser's tap logs, so lifting a finger after a scroll or a drag logs nothing", () => {
     const pressed = update(initial, Message.PressedRow({ id, at: 1000, x: 0, y: 0, avoid: false })).model

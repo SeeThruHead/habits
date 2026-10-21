@@ -94,6 +94,12 @@ const scrolled = (model: Model): Model =>
     { onNone: () => model, onSome: (press) => settled(press, "cancelled") }
   )
 
+const left = (model: Model, id: HabitId): Model =>
+  Option.match(
+    Option.filter(pressing(model, id), (press) => press.outcome === "pending"),
+    { onNone: () => model, onSome: (press) => settled(press, "cancelled") }
+  )
+
 const wasSettled = (model: Model, id: HabitId): boolean =>
   Option.exists(pressing(model, id), (press) => press.outcome !== "pending")
 
@@ -125,7 +131,7 @@ export const update = (model: Model, message: Message): Return =>
     ScrolledPage: () => ({ model: scrolled(model) }),
     ReleasedRow: ({ id }) => release(model, id),
     TappedRow: ({ id, avoid }) => tapped(model, id, avoid),
-    LeftRow: () => ({ model: released }),
+    LeftRow: ({ id }) => ({ model: left(model, id) }),
     KeyedRow: ({ id, key, avoid }) => keyed(model, id, key, avoid),
     PressedAddHabit: () => ({ model, outMessage: OutMessage.AddHabit() })
   })

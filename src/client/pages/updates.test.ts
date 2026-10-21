@@ -285,7 +285,8 @@ describe("today gestures", () => {
     expect(Today.isHolding(held.model, id)).toBe(false)
     expect(Today.update(held.model, Today.Message.HeldRow({ id, startedAt: 10 })).outMessage).toBeUndefined()
     expect(Today.update(held.model, Today.Message.ReleasedRow({ id })).outMessage).toBeUndefined()
-    expect(Today.update(press.model, Today.Message.LeftRow({ id })).model).toEqual(Today.initial)
+    expect(Today.isPressing(Today.update(press.model, Today.Message.LeftRow({ id })).model)).toBe(false)
+    expect(Today.update(held.model, Today.Message.LeftRow({ id })).model).toBe(held.model)
     expect(Today.update(Today.initial, Today.Message.PressedAddHabit()).outMessage).toEqual(Today.OutMessage.AddHabit())
   })
   it.each(["Enter", " ", "Backspace", "Delete", "Escape"])("supports keyboard %s", (key) => {
